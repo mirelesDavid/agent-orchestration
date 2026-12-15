@@ -16,7 +16,17 @@ The run prints the planner line, the coder line, and the reviewer line. It then 
 
 After the answer, the run prints `approval:`. On `approve`, it also prints `stdout:` and `stderr:` from the snippet. A clean run then prints `pull request:` and a URL. A failed snippet prints `pull request: skipped`. On `reject`, `stdout`, `stderr`, and `pr_url` stay empty.
 
-Set `GITHUB_TOKEN` and `GITHUB_REPOSITORY` before a run that should open a pull request. `GITHUB_REPOSITORY` looks like `owner/name`. The plan, the code, and the review come from the model, so the words change from run to run.
+`GITHUB_TOKEN` and `GITHUB_REPOSITORY` can be set in the environment or in `.env`. `GITHUB_REPOSITORY` looks like `owner/name`. The plan, the code, and the review come from the model, so the words change from run to run.
+
+## Dashboard
+
+`web.py` runs the same graph and shows the final state in a browser.
+
+```
+.venv/bin/uvicorn web:app --host 127.0.0.1 --port 8000
+```
+
+Open `http://127.0.0.1:8000`. Submit a task. The page pauses on the review. Choose `approve` or `reject`. Any other answer is stored as `reject`.
 
 ```
 APPROVAL=approve .venv/bin/python main.py

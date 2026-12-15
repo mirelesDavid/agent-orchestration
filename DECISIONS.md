@@ -30,7 +30,11 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 `publish` runs after a clean `execute`. A non-empty `stderr` skips it and leaves `pr_url` empty. Otherwise it creates branch `agentforge-` plus eight hex characters, writes `generated/snippet.py`, and opens a pull request against the repository's default branch.
 
-`GITHUB_TOKEN` is the credential. `GITHUB_REPOSITORY` is `owner/name`. Both are required for that step.
+`GITHUB_TOKEN` is the credential. `GITHUB_REPOSITORY` is `owner/name`. Both are required for that step. `github.py` reads them from the environment, or from `.env` in the repository root, the same way `complete()` reads `ANTHROPIC_API_KEY`.
+
+## Dashboard
+
+`web.py` is a FastAPI app at the repository root. It calls `build_graph()` once and keeps one run, `{thread_id, snapshot}`. The checkpointer lives on that graph, so resume uses the same object and the same thread id. A snapshot with `__interrupt__` is the pause. Approve and reject are the same words `gate` already accepts. Any other answer is stored as `reject`. The page shows `task`, `plan`, `code`, `review`, `approval`, `stdout`, `stderr`, and `pr_url`.
 
 ## Invoke
 
