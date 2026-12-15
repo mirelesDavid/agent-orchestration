@@ -1,4 +1,6 @@
-from agent_orchestration import build_graph
+from agentforge import build_graph
 
-result = build_graph().invoke({"text": "hello"})
-print(result["text"])
+final = build_graph().invoke(
+    {"task": "add a hello function", "plan": "", "code": ""}
+)
+print(final)
