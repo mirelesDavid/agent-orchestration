@@ -32,4 +32,12 @@ Open `http://127.0.0.1:8000`. Submit a task. The page pauses on the review. Choo
 APPROVAL=approve .venv/bin/python main.py
 ```
 
+## Evaluation
+
+`eval.py` runs three fixed tasks through the sandbox and checks stdout. It does not call the model and it does not open a pull request.
+
+```
+.venv/bin/python eval.py
+```
+
 [Design choices](DECISIONS.md) records the package layout and the graph.
