@@ -7,7 +7,17 @@ from langgraph.types import Command
 
 from agentforge import build_graph
 
-FIELDS = ("task", "plan", "code", "review", "approval", "stdout", "stderr", "pr_url")
+FIELDS = (
+    "task",
+    "plan",
+    "code",
+    "review",
+    "approval",
+    "stdout",
+    "stderr",
+    "pr_url",
+    "attempts",
+)
 
 app = FastAPI()
 graph = build_graph()

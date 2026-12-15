@@ -15,6 +15,7 @@ INITIAL = {
     "stdout": "",
     "stderr": "",
     "pr_url": "",
+    "attempts": "",
 }
 
 
@@ -30,11 +31,8 @@ def human_decision() -> str:
 
 
 graph = build_graph()
-paused = graph.invoke(INITIAL, THREAD)
-interrupts = paused.get("__interrupt__")
-if interrupts:
-    print("paused:", interrupts[0].value)
+final = graph.invoke(INITIAL, THREAD)
+while final.get("__interrupt__"):
+    print("paused:", final["__interrupt__"][0].value)
     final = graph.invoke(Command(resume=human_decision()), THREAD)
-else:
-    final = paused
 print(final)
