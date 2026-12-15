@@ -14,6 +14,7 @@ INITIAL = {
     "approval": "",
     "stdout": "",
     "stderr": "",
+    "pr_url": "",
 }
 
 
