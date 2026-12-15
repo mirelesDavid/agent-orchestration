@@ -10,11 +10,11 @@ The import package is `agentforge`. It lives in `src/agentforge`. `graph.py` hol
 
 ## State
 
-`GraphState` has seven strings. `task` is the input. `plan` is what `planner` writes. `code` is what `coder` writes. `review` is what `reviewer` writes. `approval` is what `gate` writes after a human answers. `stdout` and `stderr` are what `execute` writes. `pr_url` is what `publish` writes. `main.py` starts every field except `task` as an empty string, so every field exists on the first call.
+`GraphState` fields are strings. `task` is the input. `plan` is what `planner` writes. `code` is what `coder` writes. `review` is what `reviewer` writes. `approval` is what `gate` writes after a human answers. `stdout` and `stderr` are what `execute` writes. `pr_url` is what `publish` writes. `attempts` counts executions. `main.py` starts every field except `task` as an empty string, so every field exists on the first call.
 
 ## Edges
 
-START goes to `planner`. `planner` goes to `coder`. `coder` goes to `reviewer`. `reviewer` goes to `gate`. `gate` goes to `execute` when `approval` is `approve`, and to END otherwise. `execute` goes to `publish`. `publish` goes to END. `planner` reads `task`. `coder` reads `plan`. `reviewer` reads `code`. `gate` shows `review` and `code`, then waits. `execute` reads `code`. `publish` reads `task`, `code`, `stdout`, and `stderr`.
+START goes to `planner`. `planner` goes to `coder`. `coder` goes to `reviewer`. `reviewer` goes to `gate`. `gate` goes to `execute` when `approval` is `approve`, and to END otherwise. `execute` increments `attempts`. When `stderr` is non-empty and `attempts` is `1`, `execute` goes back to `coder`. That call receives the failed code and the stderr. `reviewer`, `gate`, and `execute` then run again. Any other `execute` result goes to `publish`, including a second failure. `attempts` is `2` after that second run, so a third trip to `coder` does not happen. `publish` goes to END. `planner` reads `task`. The first `coder` call reads `plan`. `reviewer` reads `code`. `gate` shows `review` and `code`, then waits. `execute` reads `code`. `publish` reads `task`, `code`, `stdout`, and `stderr`.
 
 ## Approval
 
@@ -38,7 +38,7 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 ## Evaluation
 
-`eval.py` holds three fixed tasks. Each task has source text and an expected stdout. The harness takes the first Python fence, or the whole string when there is no fence, and runs it with `run_python`. A case passes when stdout matches and stderr is empty. The model is not called, so the check stays fixed and no pull request is opened.
+`eval.py` holds three fixed tasks. Each task has source text and an expected stdout. The harness takes the first Python fence, or the whole string when there is no fence, and runs it with `run_python`. A case passes when stdout matches and stderr is empty. Two more cases drive `execute` and `after_execute` with fixed snippets. The first snippet raises `ZeroDivisionError`. The repair snippet prints `Hello, World!`. A second failure stays on the failing snippet, leaves `pr_url` empty, and visits `coder` twice. The model is not called, so the check stays fixed and no pull request is opened.
 
 ## Invoke
 
@@ -52,4 +52,4 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 ## Prints
 
-`planner` prints `planner: ` and the plan. `coder` prints `coder: ` and the code. `reviewer` prints `reviewer: ` and the note. `main.py` prints `paused:` and the value `gate` is waiting on. After the answer, `gate` prints `approval: ` and the decision. On `approve`, `execute` prints `stdout:` and `stderr:`. `publish` prints `pull request:` and the URL, or `pull request: skipped` when `stderr` is not empty. `main.py` prints the final state.
+`planner` prints `planner: ` and the plan. `coder` prints `coder: ` and the code, including the repair call. `reviewer` prints `reviewer: ` and the note. `main.py` prints `paused:` and the value `gate` is waiting on. It resumes until the graph has no pause left, so a repair can ask a second time. After the answer, `gate` prints `approval: ` and the decision. On `approve`, `execute` prints `stdout:` and `stderr:`. `publish` prints `pull request:` and the URL, or `pull request: skipped` when `stderr` is not empty. `main.py` prints the final state.

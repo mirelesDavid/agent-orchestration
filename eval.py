@@ -1,3 +1,6 @@
+from langgraph.graph import END, START, StateGraph
+
+from agentforge.graph import GraphState, after_execute, after_gate, execute
 from agentforge.sandbox import extract_python, run_python
 
 CASES = (
@@ -19,18 +22,103 @@ CASES = (
 )
 
 
+def _blank() -> GraphState:
+    return {
+        "task": "repair a failing snippet",
+        "plan": "",
+        "code": "",
+        "review": "",
+        "approval": "",
+        "stdout": "",
+        "stderr": "",
+        "pr_url": "",
+        "attempts": "",
+    }
+
+
+def _probe(bad: str, repaired: str) -> tuple[GraphState, dict[str, str]]:
+    seen = {"coder": "0", "failed_code": "", "error": ""}
+
+    def coder(state: GraphState) -> dict[str, str]:
+        seen["coder"] = str(int(seen["coder"]) + 1)
+        if state["stderr"].strip():
+            seen["failed_code"] = state["code"]
+            seen["error"] = state["stderr"]
+            return {"code": repaired}
+        return {"code": bad}
+
+    def reviewer(state: GraphState) -> dict[str, str]:
+        return {"review": "accept"}
+
+    def gate(state: GraphState) -> dict[str, str]:
+        return {"approval": "approve"}
+
+    def publish(state: GraphState) -> dict[str, str]:
+        if state["stderr"].strip():
+            return {"pr_url": ""}
+        return {"pr_url": "reached"}
+
+    graph = StateGraph(GraphState)
+    graph.add_node("coder", coder)
+    graph.add_node("reviewer", reviewer)
+    graph.add_node("gate", gate)
+    graph.add_node("execute", execute)
+    graph.add_node("publish", publish)
+    graph.add_edge(START, "coder")
+    graph.add_edge("coder", "reviewer")
+    graph.add_edge("reviewer", "gate")
+    graph.add_conditional_edges("gate", after_gate, {"execute": "execute", END: END})
+    graph.add_conditional_edges(
+        "execute", after_execute, {"coder": "coder", "publish": "publish"}
+    )
+    graph.add_edge("publish", END)
+    final = graph.compile().invoke(_blank())
+    return final, seen
+
+
+def _repair_cases() -> list[tuple[str, bool]]:
+    bad = "print(1/0)\n"
+    good = "print('Hello, World!')\n"
+    fixed, fixed_seen = _probe(bad, good)
+    fixed_ok = (
+        fixed_seen["coder"] == "2"
+        and fixed_seen["failed_code"] == bad
+        and "ZeroDivisionError" in fixed_seen["error"]
+        and fixed["stdout"] == "Hello, World!\n"
+        and fixed["stderr"] == ""
+        and fixed["attempts"] == "2"
+        and fixed["pr_url"] == "reached"
+    )
+    failed, failed_seen = _probe(bad, bad)
+    failed_ok = (
+        failed_seen["coder"] == "2"
+        and failed["attempts"] == "2"
+        and failed["stderr"].strip() != ""
+        and failed["pr_url"] == ""
+    )
+    return [
+        ("repair a failing snippet", fixed_ok),
+        ("stop after a second failure", failed_ok),
+    ]
+
+
 def main() -> int:
     failed = 0
+    results: list[tuple[str, bool]] = []
     for case in CASES:
         stdout, stderr = run_python(extract_python(case["code"]))
         ok = stdout == case["stdout"] and stderr == ""
+        results.append((case["task"], ok))
         print(("pass: " if ok else "fail: ") + case["task"])
         print("stdout: " + stdout)
         print("stderr: " + stderr)
         if not ok:
-            failed += 1
             print("expected stdout: " + case["stdout"])
-    print(f"{len(CASES) - failed}/{len(CASES)} passed")
+    for name, ok in _repair_cases():
+        results.append((name, ok))
+        print(("pass: " if ok else "fail: ") + name)
+    failed = len([ok for _, ok in results if not ok])
+    print(f"{len(results) - failed}/{len(results)} passed")
     return 1 if failed else 0
 
 

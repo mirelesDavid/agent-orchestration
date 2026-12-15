@@ -18,6 +18,7 @@ class GraphState(TypedDict):
     stdout: str
     stderr: str
     pr_url: str
+    attempts: str
 
 
 def planner(state: GraphState) -> dict[str, str]:
@@ -27,7 +28,16 @@ def planner(state: GraphState) -> dict[str, str]:
 
 
 def coder(state: GraphState) -> dict[str, str]:
-    code = complete("Write a few lines of Python. Plan: " + state["plan"])
+    if state["stderr"].strip():
+        prompt = (
+            "Fix this Python. It failed.\n"
+            + state["code"]
+            + "\nError:\n"
+            + state["stderr"]
+        )
+    else:
+        prompt = "Write a few lines of Python. Plan: " + state["plan"]
+    code = complete(prompt)
     print("coder: " + code)
     return {"code": code}
 
@@ -57,9 +67,16 @@ def after_gate(state: GraphState) -> str:
 
 def execute(state: GraphState) -> dict[str, str]:
     stdout, stderr = run_python(extract_python(state["code"]))
+    attempts = str(int(state["attempts"] or "0") + 1)
     print("stdout: " + stdout)
     print("stderr: " + stderr)
-    return {"stdout": stdout, "stderr": stderr}
+    return {"stdout": stdout, "stderr": stderr, "attempts": attempts}
+
+
+def after_execute(state: GraphState) -> str:
+    if state["stderr"].strip() and state["attempts"] == "1":
+        return "coder"
+    return "publish"
 
 
 def publish(state: GraphState) -> dict[str, str]:
@@ -86,6 +103,8 @@ def build_graph():
     graph.add_edge("coder", "reviewer")
     graph.add_edge("reviewer", "gate")
     graph.add_conditional_edges("gate", after_gate, {"execute": "execute", END: END})
-    graph.add_edge("execute", "publish")
+    graph.add_conditional_edges(
+        "execute", after_execute, {"coder": "coder", "publish": "publish"}
+    )
     graph.add_edge("publish", END)
     return graph.compile(checkpointer=InMemorySaver())
