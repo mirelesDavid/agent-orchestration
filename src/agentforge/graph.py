@@ -5,6 +5,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from agentforge.complete import complete
+from agentforge.github import open_pull_request
 from agentforge.sandbox import extract_python, run_python
 
 
@@ -16,6 +17,7 @@ class GraphState(TypedDict):
     approval: str
     stdout: str
     stderr: str
+    pr_url: str
 
 
 def planner(state: GraphState) -> dict[str, str]:
@@ -60,6 +62,17 @@ def execute(state: GraphState) -> dict[str, str]:
     return {"stdout": stdout, "stderr": stderr}
 
 
+def publish(state: GraphState) -> dict[str, str]:
+    if state["stderr"].strip():
+        print("pull request: skipped")
+        return {"pr_url": ""}
+    url = open_pull_request(
+        state["task"], extract_python(state["code"]), state["stdout"]
+    )
+    print("pull request: " + url)
+    return {"pr_url": url}
+
+
 def build_graph():
     graph = StateGraph(GraphState)
     graph.add_node("planner", planner)
@@ -67,10 +80,12 @@ def build_graph():
     graph.add_node("reviewer", reviewer)
     graph.add_node("gate", gate)
     graph.add_node("execute", execute)
+    graph.add_node("publish", publish)
     graph.add_edge(START, "planner")
     graph.add_edge("planner", "coder")
     graph.add_edge("coder", "reviewer")
     graph.add_edge("reviewer", "gate")
     graph.add_conditional_edges("gate", after_gate, {"execute": "execute", END: END})
-    graph.add_edge("execute", END)
+    graph.add_edge("execute", "publish")
+    graph.add_edge("publish", END)
     return graph.compile(checkpointer=InMemorySaver())

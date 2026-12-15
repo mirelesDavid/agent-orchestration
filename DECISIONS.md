@@ -2,7 +2,7 @@
 
 ## Package layout
 
-The import package is `agentforge`. It lives in `src/agentforge`. `graph.py` holds `GraphState`, the nodes, and `build_graph`. `sandbox.py` runs the snippet. `main.py` stays at the repository root.
+The import package is `agentforge`. It lives in `src/agentforge`. `graph.py` holds `GraphState`, the nodes, and `build_graph`. `sandbox.py` runs the snippet. `github.py` opens the pull request. `main.py` stays at the repository root.
 
 ## pyproject.toml
 
@@ -10,11 +10,11 @@ The import package is `agentforge`. It lives in `src/agentforge`. `graph.py` hol
 
 ## State
 
-`GraphState` has seven strings. `task` is the input. `plan` is what `planner` writes. `code` is what `coder` writes. `review` is what `reviewer` writes. `approval` is what `gate` writes after a human answers. `stdout` and `stderr` are what `execute` writes. `main.py` starts every field except `task` as an empty string, so every field exists on the first call.
+`GraphState` has seven strings. `task` is the input. `plan` is what `planner` writes. `code` is what `coder` writes. `review` is what `reviewer` writes. `approval` is what `gate` writes after a human answers. `stdout` and `stderr` are what `execute` writes. `pr_url` is what `publish` writes. `main.py` starts every field except `task` as an empty string, so every field exists on the first call.
 
 ## Edges
 
-START goes to `planner`. `planner` goes to `coder`. `coder` goes to `reviewer`. `reviewer` goes to `gate`. `gate` goes to `execute` when `approval` is `approve`, and to END otherwise. `execute` goes to END. `planner` reads `task`. `coder` reads `plan`. `reviewer` reads `code`. `gate` shows `review` and `code`, then waits. `execute` reads `code`.
+START goes to `planner`. `planner` goes to `coder`. `coder` goes to `reviewer`. `reviewer` goes to `gate`. `gate` goes to `execute` when `approval` is `approve`, and to END otherwise. `execute` goes to `publish`. `publish` goes to END. `planner` reads `task`. `coder` reads `plan`. `reviewer` reads `code`. `gate` shows `review` and `code`, then waits. `execute` reads `code`. `publish` reads `task`, `code`, `stdout`, and `stderr`.
 
 ## Approval
 
@@ -24,7 +24,13 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 ## Sandbox
 
-`execute` takes the first fenced Python block in `code`, or the whole string when there is no fence. It runs that file with `python -I` in a temporary directory. The child environment is `PATH` and `PYTHONNOUSERSITE`. `ANTHROPIC_API_KEY` is not passed in. The process stops after 5 seconds. Each stream is kept to 4000 characters. This is a separate process with a timeout, not a container. A `reject` leaves `stdout` and `stderr` empty.
+`execute` takes the first fenced Python block in `code`, or the whole string when there is no fence. It runs that file with `python -I` in a temporary directory. The child environment is `PATH` and `PYTHONNOUSERSITE`. `ANTHROPIC_API_KEY` is not passed in. The process stops after 5 seconds. Each stream is kept to 4000 characters. This is a separate process with a timeout, not a container. A `reject` leaves `stdout`, `stderr`, and `pr_url` empty.
+
+## Pull request
+
+`publish` runs after a clean `execute`. A non-empty `stderr` skips it and leaves `pr_url` empty. Otherwise it creates branch `agentforge-` plus eight hex characters, writes `generated/snippet.py`, and opens a pull request against the repository's default branch.
+
+`GITHUB_TOKEN` is the credential. `GITHUB_REPOSITORY` is `owner/name`. Both are required for that step.
 
 ## Invoke
 
@@ -38,4 +44,4 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 ## Prints
 
-`planner` prints `planner: ` and the plan. `coder` prints `coder: ` and the code. `reviewer` prints `reviewer: ` and the note. `main.py` prints `paused:` and the value `gate` is waiting on. After the answer, `gate` prints `approval: ` and the decision. On `approve`, `execute` prints `stdout:` and `stderr:`. `main.py` prints the final state.
+`planner` prints `planner: ` and the plan. `coder` prints `coder: ` and the code. `reviewer` prints `reviewer: ` and the note. `main.py` prints `paused:` and the value `gate` is waiting on. After the answer, `gate` prints `approval: ` and the decision. On `approve`, `execute` prints `stdout:` and `stderr:`. `publish` prints `pull request:` and the URL, or `pull request: skipped` when `stderr` is not empty. `main.py` prints the final state.
