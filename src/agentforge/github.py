@@ -34,9 +34,26 @@ def _request(token: str, method: str, path: str, payload: dict | None = None) ->
     return json.loads(body)
 
 
+def _env(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if value:
+        return value
+    path = os.path.join(os.getcwd(), ".env")
+    if not os.path.isfile(path):
+        return ""
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            stripped = line.strip()
+            if stripped.startswith(name + "="):
+                found = stripped.split("=", 1)[1].strip().strip('"').strip("'")
+                if found:
+                    return found
+    return ""
+
+
 def open_pull_request(task: str, source: str, stdout: str) -> str:
-    token = os.environ.get("GITHUB_TOKEN", "").strip()
-    repository = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    token = _env("GITHUB_TOKEN")
+    repository = _env("GITHUB_REPOSITORY")
     if not token or repository.count("/") != 1:
         raise RuntimeError("GITHUB_TOKEN and GITHUB_REPOSITORY are required")
     owner, name = repository.split("/", 1)
