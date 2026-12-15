@@ -12,6 +12,8 @@ INITIAL = {
     "code": "",
     "review": "",
     "approval": "",
+    "stdout": "",
+    "stderr": "",
 }
 
 

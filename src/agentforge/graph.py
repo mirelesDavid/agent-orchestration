@@ -5,6 +5,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from agentforge.complete import complete
+from agentforge.sandbox import extract_python, run_python
 
 
 class GraphState(TypedDict):
@@ -13,6 +14,8 @@ class GraphState(TypedDict):
     code: str
     review: str
     approval: str
+    stdout: str
+    stderr: str
 
 
 def planner(state: GraphState) -> dict[str, str]:
@@ -44,15 +47,30 @@ def gate(state: GraphState) -> dict[str, str]:
     return {"approval": decision}
 
 
+def after_gate(state: GraphState) -> str:
+    if state["approval"] == "approve":
+        return "execute"
+    return END
+
+
+def execute(state: GraphState) -> dict[str, str]:
+    stdout, stderr = run_python(extract_python(state["code"]))
+    print("stdout: " + stdout)
+    print("stderr: " + stderr)
+    return {"stdout": stdout, "stderr": stderr}
+
+
 def build_graph():
     graph = StateGraph(GraphState)
     graph.add_node("planner", planner)
     graph.add_node("coder", coder)
     graph.add_node("reviewer", reviewer)
     graph.add_node("gate", gate)
+    graph.add_node("execute", execute)
     graph.add_edge(START, "planner")
     graph.add_edge("planner", "coder")
     graph.add_edge("coder", "reviewer")
     graph.add_edge("reviewer", "gate")
-    graph.add_edge("gate", END)
+    graph.add_conditional_edges("gate", after_gate, {"execute": "execute", END: END})
+    graph.add_edge("execute", END)
     return graph.compile(checkpointer=InMemorySaver())
