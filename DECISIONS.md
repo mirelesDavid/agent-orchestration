@@ -20,6 +20,12 @@ The graph is linear. START goes to `planner`. `planner` goes to `coder`. `coder`
 
 `main.py` calls `build_graph().invoke` once. The task is `add a hello function`.
 
+## Model
+
+`complete()` calls the Anthropic Messages API. The model id is `claude-haiku-5-5`, which is the cheapest current Claude model. The key is `ANTHROPIC_API_KEY`, from the environment or from a `.env` file in the repository root. That file is gitignored.
+
+`planner` asks for a one-sentence plan of `task`. `coder` asks for a few lines of Python from `plan`.
+
 ## Prints
 
 `planner` prints `planner: ` and the plan. `coder` prints `coder: ` and the code. `main.py` prints the final state.

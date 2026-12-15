@@ -2,6 +2,8 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from agentforge.complete import complete
+
 
 class GraphState(TypedDict):
     task: str
@@ -10,13 +12,13 @@ class GraphState(TypedDict):
 
 
 def planner(state: GraphState) -> dict[str, str]:
-    plan = "Plan for: " + state["task"]
+    plan = complete("Write a one-sentence plan. Task: " + state["task"])
     print("planner: " + plan)
     return {"plan": plan}
 
 
 def coder(state: GraphState) -> dict[str, str]:
-    code = "# " + state["plan"] + "\npass"
+    code = complete("Write a few lines of Python. Plan: " + state["plan"])
     print("coder: " + code)
     return {"code": code}
 
