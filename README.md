@@ -1,4 +1,4 @@
-# agent-orchestration
+# agentforge
 
 ## Run the graph
 
@@ -10,8 +10,13 @@ python -m venv .venv
 .venv/bin/python main.py
 ```
 
-The last command prints this line.
+The run prints the planner line, the coder line, and the final state.
 
 ```
-hello | draft | review
+planner: Plan for: add a hello function
+coder: # Plan for: add a hello function
+pass
+{'task': 'add a hello function', 'plan': 'Plan for: add a hello function', 'code': '# Plan for: add a hello function\npass'}
 ```
+
+[Design choices](DECISIONS.md) records the package layout and the graph.
