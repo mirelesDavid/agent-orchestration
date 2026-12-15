@@ -36,6 +36,10 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 `web.py` is a FastAPI app at the repository root. It calls `build_graph()` once and keeps one run, `{thread_id, snapshot}`. The checkpointer lives on that graph, so resume uses the same object and the same thread id. A snapshot with `__interrupt__` is the pause. Approve and reject are the same words `gate` already accepts. Any other answer is stored as `reject`. The page shows `task`, `plan`, `code`, `review`, `approval`, `stdout`, `stderr`, and `pr_url`.
 
+## Evaluation
+
+`eval.py` holds three fixed tasks. Each task has source text and an expected stdout. The harness takes the first Python fence, or the whole string when there is no fence, and runs it with `run_python`. A case passes when stdout matches and stderr is empty. The model is not called, so the check stays fixed and no pull request is opened.
+
 ## Invoke
 
 `main.py` invokes the graph, then resumes it after the pause. The task is `add a hello function`.
