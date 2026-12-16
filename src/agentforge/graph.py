@@ -89,12 +89,14 @@ def after_execute(state: GraphState) -> str:
 
 
 def publish(state: GraphState) -> dict[str, str]:
-    if state["stderr"].strip():
+    url = ""
+    if not state["stderr"].strip():
+        url = open_pull_request(
+            state["task"], extract_python(state["code"]), state["stdout"]
+        )
+    if not url:
         print("pull request: skipped")
         return {"pr_url": ""}
-    url = open_pull_request(
-        state["task"], extract_python(state["code"]), state["stdout"]
-    )
     print("pull request: " + url)
     return {"pr_url": url}
 
