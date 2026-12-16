@@ -1,6 +1,7 @@
 import html
 import io
 import os
+import sys
 import tempfile
 
 from fastapi.testclient import TestClient
@@ -10,7 +11,7 @@ from langgraph.types import Command
 
 from agentforge.github import snippet_path
 from main import chosen_task
-from agentforge.graph import GraphState, after_execute, after_gate, execute, gate
+from agentforge.graph import GraphState, after_execute, after_gate, execute, gate, publish
 from agentforge.sandbox import extract_python, run_python
 import web
 
@@ -289,6 +290,61 @@ def _target_dir_ok() -> bool:
         return later == names and os.path.isfile(sentinel)
 
 
+def _publish_skip_ok() -> bool:
+    previous_token = os.environ.get("GITHUB_TOKEN")
+    previous_repo = os.environ.get("GITHUB_REPOSITORY")
+    previous_cwd = os.getcwd()
+    state = _blank()
+    state["code"] = "print(1)\n"
+    state["stdout"] = "1\n"
+
+    def skipped() -> bool:
+        captured = io.StringIO()
+        previous_stdout = sys.stdout
+        try:
+            sys.stdout = captured
+            result = publish(state)
+        except Exception:
+            return False
+        finally:
+            sys.stdout = previous_stdout
+        printed = captured.getvalue()
+        return (
+            result == {"pr_url": ""}
+            and "pull request: skipped" in printed
+            and "pull request: \n" not in printed
+        )
+
+    os.environ.pop("GITHUB_TOKEN", None)
+    os.environ.pop("GITHUB_REPOSITORY", None)
+    try:
+        with tempfile.TemporaryDirectory() as empty:
+            os.chdir(empty)
+            try:
+                if not skipped():
+                    return False
+                os.environ["GITHUB_REPOSITORY"] = "owner/name"
+                if not skipped():
+                    return False
+                os.environ.pop("GITHUB_REPOSITORY", None)
+                os.environ["GITHUB_TOKEN"] = "x"
+                if not skipped():
+                    return False
+                os.environ["GITHUB_REPOSITORY"] = "not-owner-name"
+                return skipped()
+            finally:
+                os.chdir(previous_cwd)
+    finally:
+        if previous_token is None:
+            os.environ.pop("GITHUB_TOKEN", None)
+        else:
+            os.environ["GITHUB_TOKEN"] = previous_token
+        if previous_repo is None:
+            os.environ.pop("GITHUB_REPOSITORY", None)
+        else:
+            os.environ["GITHUB_REPOSITORY"] = previous_repo
+
+
 def main() -> int:
     failed = 0
     results: list[tuple[str, bool]] = []
@@ -328,6 +384,12 @@ def main() -> int:
     target_ok = _target_dir_ok()
     results.append(("write a snippet under TARGET_DIR", target_ok))
     print(("pass: " if target_ok else "fail: ") + "write a snippet under TARGET_DIR")
+    skip_ok = _publish_skip_ok()
+    results.append(("skip a pull request without GitHub credentials", skip_ok))
+    print(
+        ("pass: " if skip_ok else "fail: ")
+        + "skip a pull request without GitHub credentials"
+    )
     list_ok = _dashboard_list_ok()
     results.append(("list stored runs on the dashboard", list_ok))
     print(("pass: " if list_ok else "fail: ") + "list stored runs on the dashboard")

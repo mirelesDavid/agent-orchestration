@@ -59,7 +59,7 @@ def open_pull_request(task: str, source: str, stdout: str) -> str:
     token = _env("GITHUB_TOKEN")
     repository = _env("GITHUB_REPOSITORY")
     if not token or repository.count("/") != 1:
-        raise RuntimeError("GITHUB_TOKEN and GITHUB_REPOSITORY are required")
+        return ""
     owner, name = repository.split("/", 1)
     prefix = "/repos/" + owner + "/" + name
     repo = _request(token, "GET", prefix)
