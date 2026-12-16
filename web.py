@@ -59,7 +59,8 @@ def run_status(saved) -> str:
 def run_rows(compiled) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     seen: set[str] = set()
-    for item in compiled.checkpointer.list(None):
+    listed = list(compiled.checkpointer.list(None))
+    for item in listed:
         thread_id = str(item.config["configurable"]["thread_id"])
         if thread_id in seen:
             continue
