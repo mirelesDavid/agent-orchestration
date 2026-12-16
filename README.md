@@ -10,7 +10,7 @@ python -m venv .venv
 .venv/bin/python main.py
 ```
 
-Set `ANTHROPIC_API_KEY` in the environment before the last command. The model is `claude-haiku-5-5`. Set `TASK` to replace `add a hello function`.
+Set `ANTHROPIC_API_KEY` in the environment before the last command. The model is `claude-haiku-5-5`. Set `TASK` to replace `add a hello function`. When `TARGET_DIR` is empty, the snippet runs in a temporary directory. Set `TARGET_DIR` to a directory to write `generated/<branch>.py` there and run with that working directory.
 
 The run prints the planner line, the coder line, and the reviewer line. It then prints `paused:` and the review, the code, the attempt count, and the last execute stderr, then waits. The first pause has empty attempts and stderr. Set `APPROVAL` to `approve` or `reject` to answer without a prompt. At a terminal, the script asks. Any other answer is stored as `reject`.
 
@@ -34,7 +34,7 @@ APPROVAL=approve .venv/bin/python main.py
 
 ## Evaluation
 
-`eval.py` checks sandbox stdout for three fixed tasks. It also runs one repair, from a snippet that raises `ZeroDivisionError` to a snippet that prints `Hello, World!`, and one second failure that stops. A further case resumes `approve` once on `print(1/0)`, then checks that the second pause and the dashboard pause page show `attempts` `1` and `ZeroDivisionError`. It does not call the model and it does not open a pull request.
+`eval.py` checks sandbox stdout for four fixed tasks. It also runs one repair, from a snippet that raises `ZeroDivisionError` to a snippet that prints `Hello, World!`, and one second failure that stops. A further case resumes `approve` once on `print(1/0)`, then checks that the second pause and the dashboard pause page show `attempts` `1` and `ZeroDivisionError`. One more case writes a snippet under `TARGET_DIR` and checks that a later run with `TARGET_DIR` unset does not add a file there. It does not call the model and it does not open a pull request.
 
 ```
 .venv/bin/python eval.py

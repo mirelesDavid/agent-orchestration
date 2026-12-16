@@ -1,6 +1,7 @@
 import html
 import io
 import os
+import tempfile
 
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import MemorySaver
@@ -243,6 +244,51 @@ def _show_repair_pause_ok() -> bool:
     )
 
 
+def _target_dir_ok() -> bool:
+    source = "print('from-target-dir')\n"
+    previous = os.environ.get("TARGET_DIR")
+    with tempfile.TemporaryDirectory() as target:
+        sentinel = os.path.join(target, "keep-me.txt")
+        with open(sentinel, "w", encoding="utf-8") as handle:
+            handle.write("keep\n")
+        os.environ["TARGET_DIR"] = target
+        try:
+            stdout, stderr = run_python(source)
+        finally:
+            if previous is None:
+                os.environ.pop("TARGET_DIR", None)
+            else:
+                os.environ["TARGET_DIR"] = previous
+        generated = os.path.join(target, "generated")
+        if not os.path.isdir(generated):
+            return False
+        names = [
+            name
+            for name in os.listdir(generated)
+            if name.startswith("agentforge-") and name.endswith(".py")
+        ]
+        if (
+            stdout != "from-target-dir\n"
+            or stderr != ""
+            or len(names) != 1
+            or snippet_path(names[0][:-3]) != "generated/" + names[0]
+            or snippet_path(names[0][:-3]) == "generated/snippet.py"
+            or os.path.isfile(os.path.join(generated, "snippet.py"))
+            or not os.path.isfile(sentinel)
+        ):
+            return False
+        with open(os.path.join(generated, names[0]), encoding="utf-8") as handle:
+            if handle.read() != source:
+                return False
+        run_python(source)
+        later = [
+            name
+            for name in os.listdir(generated)
+            if name.startswith("agentforge-") and name.endswith(".py")
+        ]
+        return later == names and os.path.isfile(sentinel)
+
+
 def main() -> int:
     failed = 0
     results: list[tuple[str, bool]] = []
@@ -279,6 +325,9 @@ def main() -> int:
     print(("pass: " if task_ok else "fail: ") + "read TASK from the environment")
     if not task_ok:
         print("selected: " + selected)
+    target_ok = _target_dir_ok()
+    results.append(("write a snippet under TARGET_DIR", target_ok))
+    print(("pass: " if target_ok else "fail: ") + "write a snippet under TARGET_DIR")
     list_ok = _dashboard_list_ok()
     results.append(("list stored runs on the dashboard", list_ok))
     print(("pass: " if list_ok else "fail: ") + "list stored runs on the dashboard")
