@@ -1,5 +1,6 @@
 from langgraph.graph import END, START, StateGraph
 
+from agentforge.github import snippet_path
 from agentforge.graph import GraphState, after_execute, after_gate, execute
 from agentforge.sandbox import extract_python, run_python
 
@@ -117,6 +118,13 @@ def main() -> int:
     for name, ok in _repair_cases():
         results.append((name, ok))
         print(("pass: " if ok else "fail: ") + name)
+    branch = "agentforge-abc12345"
+    path = snippet_path(branch)
+    path_ok = path == "generated/" + branch + ".py" and path != "generated/snippet.py"
+    results.append(("write each snippet to its own path", path_ok))
+    print(("pass: " if path_ok else "fail: ") + "write each snippet to its own path")
+    if not path_ok:
+        print("path: " + path)
     failed = len([ok for _, ok in results if not ok])
     print(f"{len(results) - failed}/{len(results)} passed")
     return 1 if failed else 0
