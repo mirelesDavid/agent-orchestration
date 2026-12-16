@@ -10,7 +10,7 @@ python -m venv .venv
 .venv/bin/python main.py
 ```
 
-Set `ANTHROPIC_API_KEY` in the environment before the last command. The model is `claude-haiku-5-5`.
+Set `ANTHROPIC_API_KEY` in the environment before the last command. The model is `claude-haiku-5-5`. Set `TASK` to replace `add a hello function`.
 
 The run prints the planner line, the coder line, and the reviewer line. It then prints `paused:` and waits. Set `APPROVAL` to `approve` or `reject` to answer without a prompt. At a terminal, the script asks. Any other answer is stored as `reject`.
 

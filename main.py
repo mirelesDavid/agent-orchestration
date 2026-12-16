@@ -6,17 +6,27 @@ from langgraph.types import Command
 from agentforge import build_graph
 
 THREAD = {"configurable": {"thread_id": "local"}}
-INITIAL = {
-    "task": "add a hello function",
-    "plan": "",
-    "code": "",
-    "review": "",
-    "approval": "",
-    "stdout": "",
-    "stderr": "",
-    "pr_url": "",
-    "attempts": "",
-}
+
+
+def chosen_task() -> str:
+    task = os.environ.get("TASK", "").strip()
+    if task:
+        return task
+    return "add a hello function"
+
+
+def initial_state() -> dict[str, str]:
+    return {
+        "task": chosen_task(),
+        "plan": "",
+        "code": "",
+        "review": "",
+        "approval": "",
+        "stdout": "",
+        "stderr": "",
+        "pr_url": "",
+        "attempts": "",
+    }
 
 
 def human_decision() -> str:
@@ -30,9 +40,14 @@ def human_decision() -> str:
     return "reject"
 
 
-graph = build_graph()
-final = graph.invoke(INITIAL, THREAD)
-while final.get("__interrupt__"):
-    print("paused:", final["__interrupt__"][0].value)
-    final = graph.invoke(Command(resume=human_decision()), THREAD)
-print(final)
+def main() -> None:
+    graph = build_graph()
+    final = graph.invoke(initial_state(), THREAD)
+    while final.get("__interrupt__"):
+        print("paused:", final["__interrupt__"][0].value)
+        final = graph.invoke(Command(resume=human_decision()), THREAD)
+    print(final)
+
+
+if __name__ == "__main__":
+    main()

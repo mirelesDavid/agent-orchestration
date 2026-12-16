@@ -1,6 +1,9 @@
+import os
+
 from langgraph.graph import END, START, StateGraph
 
 from agentforge.github import snippet_path
+from main import chosen_task
 from agentforge.graph import GraphState, after_execute, after_gate, execute
 from agentforge.sandbox import extract_python, run_python
 
@@ -125,6 +128,20 @@ def main() -> int:
     print(("pass: " if path_ok else "fail: ") + "write each snippet to its own path")
     if not path_ok:
         print("path: " + path)
+    previous = os.environ.get("TASK")
+    os.environ["TASK"] = "print 2"
+    try:
+        selected = chosen_task()
+    finally:
+        if previous is None:
+            os.environ.pop("TASK", None)
+        else:
+            os.environ["TASK"] = previous
+    task_ok = selected == "print 2" and chosen_task() == "add a hello function"
+    results.append(("read TASK from the environment", task_ok))
+    print(("pass: " if task_ok else "fail: ") + "read TASK from the environment")
+    if not task_ok:
+        print("selected: " + selected)
     failed = len([ok for _, ok in results if not ok])
     print(f"{len(results) - failed}/{len(results)} passed")
     return 1 if failed else 0
