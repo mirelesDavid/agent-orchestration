@@ -1,13 +1,11 @@
 import html
-import os
 import uuid
 
 from fastapi import FastAPI, Form
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from langgraph.types import Command
 
 from agentforge import build_graph
-from agentforge.graph import store_dir
 
 FIELDS = (
     "task",
@@ -22,37 +20,15 @@ FIELDS = (
 )
 
 app = FastAPI()
-graph = build_graph()
-current = {"thread_id": "", "snapshot": None, "error": ""}
+graph = None
+current = {"error": ""}
 
 
-def thread_path() -> str:
-    return os.path.join(store_dir(), "thread")
-
-
-def save_thread(thread_id: str) -> None:
-    with open(thread_path(), "w", encoding="utf-8") as handle:
-        handle.write(thread_id)
-
-
-def restore() -> None:
-    path = thread_path()
-    if not os.path.isfile(path):
-        return
-    thread_id = open(path, encoding="utf-8").read().strip()
-    if not thread_id:
-        return
-    saved = graph.get_state({"configurable": {"thread_id": thread_id}})
-    state = dict(saved.values)
-    if saved.interrupts:
-        state["__interrupt__"] = saved.interrupts
-    elif not state:
-        return
-    current["thread_id"] = thread_id
-    current["snapshot"] = state
-
-
-restore()
+def get_graph():
+    global graph
+    if graph is None:
+        graph = build_graph()
+    return graph
 
 
 def blank(task: str) -> dict[str, str]:
@@ -61,25 +37,98 @@ def blank(task: str) -> dict[str, str]:
     return state
 
 
-def page() -> str:
-    snapshot = current["snapshot"] or {}
-    paused = "__interrupt__" in snapshot
-    task = str(snapshot.get("task") or "add a hello function")
+def load_snapshot(compiled, thread_id: str) -> dict | None:
+    saved = compiled.get_state({"configurable": {"thread_id": thread_id}})
+    state = dict(saved.values)
+    if saved.interrupts:
+        state["__interrupt__"] = saved.interrupts
+    elif not state:
+        return None
+    return state
+
+
+def run_status(saved) -> str:
+    if saved.interrupts:
+        return "paused"
+    approval = str(dict(saved.values).get("approval") or "")
+    if approval == "approve":
+        return "approved"
+    return "rejected"
+
+
+def run_rows(compiled) -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in compiled.checkpointer.list(None):
+        thread_id = str(item.config["configurable"]["thread_id"])
+        if thread_id in seen:
+            continue
+        seen.add(thread_id)
+        saved = compiled.get_state({"configurable": {"thread_id": thread_id}})
+        values = dict(saved.values or {})
+        if not values and not saved.interrupts:
+            continue
+        rows.append(
+            {
+                "thread_id": thread_id,
+                "task": str(values.get("task") or ""),
+                "status": run_status(saved),
+            }
+        )
+    return rows
+
+
+def list_page(runs: list[dict[str, str]], error: str = "") -> str:
+    shown = ""
+    if error:
+        shown = "<p>" + html.escape(error) + "</p>"
     rows = ""
-    if snapshot:
-        for field in FIELDS:
-            value = html.escape(str(snapshot.get(field, "")))
-            rows += f"<dt>{field}</dt><dd><pre>{value}</pre></dd>"
-        if paused:
-            shown = html.escape(str(snapshot["__interrupt__"][0].value))
-            rows += f"<dt>paused</dt><dd><pre>{shown}</pre></dd>"
-    error = ""
-    if current["error"]:
-        error = "<p>" + html.escape(current["error"]) + "</p>"
+    for run in runs:
+        thread_id = html.escape(run["thread_id"])
+        task = html.escape(run["task"])
+        status = html.escape(run["status"])
+        rows += (
+            f'<tr class="run"><td><a href="/run/{thread_id}">{thread_id}</a></td>'
+            f"<td>{task}</td><td>{status}</td></tr>"
+        )
+    return f"""<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>agentforge</title>
+</head>
+<body>
+  <h1>agentforge</h1>
+  {shown}
+  <form method="post" action="/start">
+    <label>task <input name="task" value="add a hello function" size="60"></label>
+    <button type="submit">run</button>
+  </form>
+  <table>
+    <thead><tr><th>thread</th><th>task</th><th>status</th></tr></thead>
+    <tbody>{rows}</tbody>
+  </table>
+</body>
+</html>"""
+
+
+def page(thread_id: str, snapshot: dict, error: str = "") -> str:
+    paused = "__interrupt__" in snapshot
+    rows = ""
+    for field in FIELDS:
+        value = html.escape(str(snapshot.get(field, "")))
+        rows += f"<dt>{field}</dt><dd><pre>{value}</pre></dd>"
+    if paused:
+        shown = html.escape(str(snapshot["__interrupt__"][0].value))
+        rows += f"<dt>paused</dt><dd><pre>{shown}</pre></dd>"
+    shown_error = ""
+    if error:
+        shown_error = "<p>" + html.escape(error) + "</p>"
     decide = ""
     if paused:
-        decide = """
-        <form method="post" action="/decide">
+        action = html.escape("/run/" + thread_id + "/decide")
+        decide = f"""
+        <form method="post" action="{action}">
           <button name="decision" value="approve" type="submit">approve</button>
           <button name="decision" value="reject" type="submit">reject</button>
         </form>
@@ -92,11 +141,8 @@ def page() -> str:
 </head>
 <body>
   <h1>agentforge</h1>
-  {error}
-  <form method="post" action="/start">
-    <label>task <input name="task" value="{html.escape(task)}" size="60"></label>
-    <button type="submit">run</button>
-  </form>
+  <p><a href="/">runs</a></p>
+  {shown_error}
   {decide}
   <dl>{rows}</dl>
 </body>
@@ -105,43 +151,47 @@ def page() -> str:
 
 @app.get("/", response_class=HTMLResponse)
 def home() -> str:
-    return page()
+    return list_page(run_rows(get_graph()), current["error"])
 
 
-@app.post("/start", response_class=HTMLResponse)
-def start(task: str = Form()) -> str:
+@app.get("/run/{thread_id}", response_class=HTMLResponse)
+def show_run(thread_id: str) -> str:
+    snapshot = load_snapshot(get_graph(), thread_id)
+    if snapshot is None:
+        current["error"] = "no run " + thread_id
+        return list_page(run_rows(get_graph()), current["error"])
+    current["error"] = ""
+    return page(thread_id, snapshot)
+
+
+@app.post("/start")
+def start(task: str = Form()):
     current["error"] = ""
     thread_id = uuid.uuid4().hex[:8]
-    save_thread(thread_id)
     try:
-        snapshot = graph.invoke(
-            blank(task), {"configurable": {"thread_id": thread_id}}
-        )
+        get_graph().invoke(blank(task), {"configurable": {"thread_id": thread_id}})
     except Exception as error:
-        current["thread_id"] = ""
-        current["snapshot"] = None
         current["error"] = str(error)
-        return page()
-    current["thread_id"] = thread_id
-    current["snapshot"] = snapshot
-    return page()
+        return HTMLResponse(list_page(run_rows(get_graph()), current["error"]))
+    return RedirectResponse("/run/" + thread_id, status_code=303)
 
 
-@app.post("/decide", response_class=HTMLResponse)
-def decide(decision: str = Form()) -> str:
+@app.post("/run/{thread_id}/decide", response_class=HTMLResponse)
+def decide(thread_id: str, decision: str = Form()) -> str:
     current["error"] = ""
-    if not current["thread_id"]:
+    snapshot = load_snapshot(get_graph(), thread_id)
+    if snapshot is None:
         current["error"] = "no run to resume"
-        return page()
+        return list_page(run_rows(get_graph()), current["error"])
     if decision not in ("approve", "reject"):
         decision = "reject"
     try:
-        snapshot = graph.invoke(
+        get_graph().invoke(
             Command(resume=decision),
-            {"configurable": {"thread_id": current["thread_id"]}},
+            {"configurable": {"thread_id": thread_id}},
         )
     except Exception as error:
         current["error"] = str(error)
-        return page()
-    current["snapshot"] = snapshot
-    return page()
+        return page(thread_id, snapshot, current["error"])
+    snapshot = load_snapshot(get_graph(), thread_id) or snapshot
+    return page(thread_id, snapshot)

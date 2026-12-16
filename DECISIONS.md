@@ -34,11 +34,11 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 ## Dashboard
 
-`web.py` is a FastAPI app at the repository root. It calls `build_graph()` once and keeps one run, `{thread_id, snapshot}`. The thread id is also written to `.agentforge/thread`. On startup the page loads that thread from SQLite. A snapshot with `__interrupt__` is the pause. Approve and reject are the same words `gate` already accepts. Any other answer is stored as `reject`. The page shows `task`, `plan`, `code`, `review`, `approval`, `stdout`, `stderr`, and `pr_url`.
+`web.py` is a FastAPI app at the repository root. It compiles the graph on first use. The home page lists each stored thread from the SQLite checkpointer: thread id, task, and whether that run is paused, approved, or rejected. Opening a row shows the same fields as before: `task`, `plan`, `code`, `review`, `approval`, `stdout`, `stderr`, `pr_url`, and `attempts`. A snapshot with `__interrupt__` is the pause. Approve and reject are the same words `gate` already accepts. Any other answer is stored as `reject`.
 
 ## Evaluation
 
-`eval.py` holds three fixed tasks. Each task has source text and an expected stdout. The harness takes the first Python fence, or the whole string when there is no fence, and runs it with `run_python`. A case passes when stdout matches and stderr is empty. Two more cases drive `execute` and `after_execute` with fixed snippets. The first snippet raises `ZeroDivisionError`. The repair snippet prints `Hello, World!`. A second failure stays on the failing snippet, leaves `pr_url` empty, and visits `coder` twice. One more case checks that `snippet_path` returns `generated/<branch>.py` and not `generated/snippet.py`. Another sets `TASK` to `print 2` and checks `chosen_task`. The model is not called, so the check stays fixed and no pull request is opened.
+`eval.py` holds three fixed tasks. Each task has source text and an expected stdout. The harness takes the first Python fence, or the whole string when there is no fence, and runs it with `run_python`. A case passes when stdout matches and stderr is empty. Two more cases drive `execute` and `after_execute` with fixed snippets. The first snippet raises `ZeroDivisionError`. The repair snippet prints `Hello, World!`. A second failure stays on the failing snippet, leaves `pr_url` empty, and visits `coder` twice. One more case checks that `snippet_path` returns `generated/<branch>.py` and not `generated/snippet.py`. Another sets `TASK` to `print 2` and checks `chosen_task`. One more injects two snapshots into a stub graph and checks that the dashboard home page shows two rows. The model is not called, so the check stays fixed and no pull request is opened.
 
 ## Invoke
 
