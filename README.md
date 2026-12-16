@@ -20,13 +20,13 @@ After the answer, the run prints `approval:`. On `approve`, it also prints `stdo
 
 ## Dashboard
 
-`web.py` runs the same graph and shows the final state in a browser.
+`web.py` runs the same graph and lists stored runs in a browser.
 
 ```
 .venv/bin/uvicorn web:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000`. Submit a task. The page pauses on the review. Choose `approve` or `reject`. Any other answer is stored as `reject`. Stop the server and start it again. The same pause is still on the page. `.agentforge/` holds that checkpoint and is gitignored.
+Open `http://127.0.0.1:8000`. The home page lists each stored thread id, task, and whether it is paused, approved, or rejected. Submit a task. Open a run. The page pauses on the review. Choose `approve` or `reject`. Any other answer is stored as `reject`. Stop the server and start it again. The stored runs are still on the list. `.agentforge/` holds those checkpoints and is gitignored.
 
 ```
 APPROVAL=approve .venv/bin/python main.py

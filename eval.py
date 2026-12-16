@@ -1,11 +1,15 @@
 import os
 
+from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command
 
 from agentforge.github import snippet_path
 from main import chosen_task
-from agentforge.graph import GraphState, after_execute, after_gate, execute
+from agentforge.graph import GraphState, after_execute, after_gate, execute, gate
 from agentforge.sandbox import extract_python, run_python
+import web
 
 CASES = (
     {
@@ -106,6 +110,67 @@ def _repair_cases() -> list[tuple[str, bool]]:
     ]
 
 
+def _dashboard_list_ok() -> bool:
+    def planner(state: GraphState) -> dict[str, str]:
+        return {"plan": "plan"}
+
+    def coder(state: GraphState) -> dict[str, str]:
+        return {"code": "print(1)"}
+
+    def reviewer(state: GraphState) -> dict[str, str]:
+        return {"review": "accept"}
+
+    builder = StateGraph(GraphState)
+    builder.add_node("planner", planner)
+    builder.add_node("coder", coder)
+    builder.add_node("reviewer", reviewer)
+    builder.add_node("gate", gate)
+    builder.add_edge(START, "planner")
+    builder.add_edge("planner", "coder")
+    builder.add_edge("coder", "reviewer")
+    builder.add_edge("reviewer", "gate")
+    builder.add_edge("gate", END)
+    stub = builder.compile(checkpointer=MemorySaver())
+    stub.invoke(web.blank("print one"), {"configurable": {"thread_id": "aaaa1111"}})
+    stub.invoke(web.blank("print two"), {"configurable": {"thread_id": "bbbb2222"}})
+    stub.invoke(Command(resume="reject"), {"configurable": {"thread_id": "bbbb2222"}})
+    previous = web.graph
+    web.graph = stub
+    try:
+        client = TestClient(web.app)
+        body = client.get("/").text
+        detail = client.get("/run/aaaa1111").text
+    finally:
+        web.graph = previous
+    rows = web.run_rows(stub)
+    tasks = [run["task"] for run in rows]
+    statuses = {run["thread_id"]: run["status"] for run in rows}
+    return (
+        len(rows) == 2
+        and body.count('class="run"') == 2
+        and "print one" in body
+        and "print two" in body
+        and "aaaa1111" in body
+        and "bbbb2222" in body
+        and "paused" in body
+        and "rejected" in body
+        and tasks.count("print one") == 1
+        and tasks.count("print two") == 1
+        and statuses["aaaa1111"] == "paused"
+        and statuses["bbbb2222"] == "rejected"
+        and "<dt>task</dt>" in detail
+        and "print one" in detail
+        and "<dt>plan</dt>" in detail
+        and "<dt>code</dt>" in detail
+        and "<dt>review</dt>" in detail
+        and "<dt>approval</dt>" in detail
+        and "<dt>stdout</dt>" in detail
+        and "<dt>stderr</dt>" in detail
+        and "<dt>pr_url</dt>" in detail
+        and "<dt>attempts</dt>" in detail
+    )
+
+
 def main() -> int:
     failed = 0
     results: list[tuple[str, bool]] = []
@@ -142,6 +207,9 @@ def main() -> int:
     print(("pass: " if task_ok else "fail: ") + "read TASK from the environment")
     if not task_ok:
         print("selected: " + selected)
+    list_ok = _dashboard_list_ok()
+    results.append(("list stored runs on the dashboard", list_ok))
+    print(("pass: " if list_ok else "fail: ") + "list stored runs on the dashboard")
     failed = len([ok for _, ok in results if not ok])
     print(f"{len(results) - failed}/{len(results)} passed")
     return 1 if failed else 0
