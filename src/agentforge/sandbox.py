@@ -9,12 +9,15 @@ _CLIP = 4000
 
 def extract_python(text: str) -> str:
     marker = "```"
-    start = text.find(marker)
+    python_marker = "```python"
+    start = text.rfind(python_marker)
     if start == -1:
-        return text.strip()
-    rest = text[start + len(marker) :]
-    if rest.startswith("python"):
-        rest = rest[len("python") :]
+        start = text.find(marker)
+        if start == -1:
+            return text.strip()
+        rest = text[start + len(marker) :]
+    else:
+        rest = text[start + len(python_marker) :]
     if rest.startswith("\n"):
         rest = rest[1:]
     end = rest.find(marker)

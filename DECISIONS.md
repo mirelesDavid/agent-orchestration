@@ -24,7 +24,7 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 ## Sandbox
 
-`execute` takes the first fenced Python block in `code`, or the whole string when there is no fence. It runs that file with `python -I` in a temporary directory. The child environment is `PATH` and `PYTHONNOUSERSITE`. `ANTHROPIC_API_KEY` is not passed in. The process stops after 5 seconds. Each stream is kept to 4000 characters. This is a separate process with a timeout, not a container. A `reject` leaves `stdout`, `stderr`, and `pr_url` empty.
+`execute` takes the last fenced Python block in `code`. When there is no Python fence, it takes the first fence of any kind, or the whole string when there is no fence. It runs that file with `python -I` in a temporary directory. The child environment is `PATH` and `PYTHONNOUSERSITE`. `ANTHROPIC_API_KEY` is not passed in. The process stops after 5 seconds. Each stream is kept to 4000 characters. This is a separate process with a timeout, not a container. A `reject` leaves `stdout`, `stderr`, and `pr_url` empty.
 
 ## Pull request
 
@@ -38,7 +38,7 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 ## Evaluation
 
-`eval.py` holds three fixed tasks. Each task has source text and an expected stdout. The harness takes the first Python fence, or the whole string when there is no fence, and runs it with `run_python`. A case passes when stdout matches and stderr is empty. Two more cases drive `execute` and `after_execute` with fixed snippets. The first snippet raises `ZeroDivisionError`. The repair snippet prints `Hello, World!`. A second failure stays on the failing snippet, leaves `pr_url` empty, and visits `coder` twice. One more case checks that `snippet_path` returns `generated/<branch>.py` and not `generated/snippet.py`. Another sets `TASK` to `print 2` and checks `chosen_task`. One more injects two snapshots into a stub graph and checks that the dashboard home page shows two rows. One more stubs planner, coder, and reviewer, uses the real `gate` with a MemorySaver, and resumes `approve` once. The second pause value has `attempts` `1` and stderr with `ZeroDivisionError`. The dashboard pause page for that snapshot includes those strings. The model is not called, so the check stays fixed and no pull request is opened.
+`eval.py` holds four fixed tasks. Each task has source text and an expected stdout. The harness takes the last Python fence, or the first fence of any kind when there is no Python fence, or the whole string when there is no fence, and runs it with `run_python`. A case passes when stdout matches and stderr is empty. Two more cases drive `execute` and `after_execute` with fixed snippets. The first snippet raises `ZeroDivisionError`. The repair snippet prints `Hello, World!`. A second failure stays on the failing snippet, leaves `pr_url` empty, and visits `coder` twice. One more case checks that `snippet_path` returns `generated/<branch>.py` and not `generated/snippet.py`. Another sets `TASK` to `print 2` and checks `chosen_task`. One more injects two snapshots into a stub graph and checks that the dashboard home page shows two rows. One more stubs planner, coder, and reviewer, uses the real `gate` with a MemorySaver, and resumes `approve` once. The second pause value has `attempts` `1` and stderr with `ZeroDivisionError`. The dashboard pause page for that snapshot includes those strings. The model is not called, so the check stays fixed and no pull request is opened.
 
 ## Invoke
 
