@@ -40,4 +40,6 @@ APPROVAL=approve .venv/bin/python main.py
 .venv/bin/python eval.py
 ```
 
+Pull requests run `eval.py`.
+
 [Design choices](DECISIONS.md) records the package layout and the graph.
