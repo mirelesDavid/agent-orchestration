@@ -1,3 +1,5 @@
+import html
+import io
 import os
 
 from fastapi.testclient import TestClient
@@ -171,6 +173,71 @@ def _dashboard_list_ok() -> bool:
     )
 
 
+def _show_repair_pause_ok() -> bool:
+    def planner(state: GraphState) -> dict[str, str]:
+        return {"plan": "plan"}
+
+    def coder(state: GraphState) -> dict[str, str]:
+        return {"code": "print(1/0)\n"}
+
+    def reviewer(state: GraphState) -> dict[str, str]:
+        return {"review": "accept"}
+
+    def publish(state: GraphState) -> dict[str, str]:
+        return {"pr_url": ""}
+
+    builder = StateGraph(GraphState)
+    builder.add_node("planner", planner)
+    builder.add_node("coder", coder)
+    builder.add_node("reviewer", reviewer)
+    builder.add_node("gate", gate)
+    builder.add_node("execute", execute)
+    builder.add_node("publish", publish)
+    builder.add_edge(START, "planner")
+    builder.add_edge("planner", "coder")
+    builder.add_edge("coder", "reviewer")
+    builder.add_edge("reviewer", "gate")
+    builder.add_conditional_edges("gate", after_gate, {"execute": "execute", END: END})
+    builder.add_conditional_edges(
+        "execute", after_execute, {"coder": "coder", "publish": "publish"}
+    )
+    builder.add_edge("publish", END)
+    stub = builder.compile(checkpointer=MemorySaver())
+    thread = {"configurable": {"thread_id": "repair1"}}
+    first = stub.invoke(web.blank("repair a failing snippet"), thread)
+    first_payload = first["__interrupt__"][0].value
+    if first_payload["attempts"] != "" or first_payload["stderr"] != "":
+        return False
+    second = stub.invoke(Command(resume="approve"), thread)
+    payload = second["__interrupt__"][0].value
+    printed = io.StringIO()
+    print("paused:", payload, file=printed)
+    cli = printed.getvalue()
+    previous = web.graph
+    web.graph = stub
+    try:
+        client = TestClient(web.app)
+        body = client.get("/run/repair1").text
+    finally:
+        web.graph = previous
+    snapshot = web.load_snapshot(stub, "repair1")
+    shown = html.unescape(web.page("repair1", snapshot or {}))
+    body = html.unescape(body)
+    paused = "'attempts': '1'"
+    return (
+        payload["attempts"] == "1"
+        and "ZeroDivisionError" in payload["stderr"]
+        and cli.startswith("paused:")
+        and paused in cli
+        and "ZeroDivisionError" in cli
+        and "<dt>paused</dt>" in body
+        and paused in body
+        and "ZeroDivisionError" in body
+        and paused in shown
+        and "ZeroDivisionError" in shown
+    )
+
+
 def main() -> int:
     failed = 0
     results: list[tuple[str, bool]] = []
@@ -210,6 +277,12 @@ def main() -> int:
     list_ok = _dashboard_list_ok()
     results.append(("list stored runs on the dashboard", list_ok))
     print(("pass: " if list_ok else "fail: ") + "list stored runs on the dashboard")
+    pause_ok = _show_repair_pause_ok()
+    results.append(("show repair attempts and stderr on pause", pause_ok))
+    print(
+        ("pass: " if pause_ok else "fail: ")
+        + "show repair attempts and stderr on pause"
+    )
     failed = len([ok for _, ok in results if not ok])
     print(f"{len(results) - failed}/{len(results)} passed")
     return 1 if failed else 0

@@ -54,7 +54,14 @@ def reviewer(state: GraphState) -> dict[str, str]:
 
 
 def gate(state: GraphState) -> dict[str, str]:
-    decision = interrupt({"review": state["review"], "code": state["code"]})
+    decision = interrupt(
+        {
+            "review": state["review"],
+            "code": state["code"],
+            "attempts": state["attempts"],
+            "stderr": state["stderr"],
+        }
+    )
     if decision not in ("approve", "reject"):
         decision = "reject"
     print("approval: " + decision)
