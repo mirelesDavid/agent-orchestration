@@ -29,6 +29,11 @@ CASES = (
         "code": "notes\n```python\nprint('from-fence')\n```\n",
         "stdout": "from-fence\n",
     },
+    {
+        "task": "run the last of two fenced snippets",
+        "code": "```python\nprint('first')\n```\n```python\nprint('from-last-fence')\n```\n",
+        "stdout": "from-last-fence\n",
+    },
 )
 
 
