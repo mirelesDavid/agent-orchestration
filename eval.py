@@ -385,6 +385,131 @@ def _dashboard_target_dir_form_ok() -> bool:
         )
 
 
+def _approve_until_settled(client: TestClient, thread_id: str, command: str) -> str:
+    body = ""
+    for _ in range(4):
+        body = client.post(
+            "/run/" + thread_id + "/decide",
+            data={"decision": "approve"},
+        ).text
+        if os.environ.get("TEST_COMMAND") != command:
+            return ""
+        if "<dt>paused</dt>" not in body:
+            return body
+    return ""
+
+
+def _dashboard_test_command_form_ok() -> bool:
+    def planner(state: GraphState) -> dict[str, str]:
+        return {"plan": "plan"}
+
+    def coder(state: GraphState) -> dict[str, str]:
+        return {"code": "print('from-dashboard-test')\n"}
+
+    def reviewer(state: GraphState) -> dict[str, str]:
+        return {"review": "accept"}
+
+    def publish(state: GraphState) -> dict[str, str]:
+        if state["stderr"]:
+            return {"pr_url": ""}
+        return {"pr_url": "reached"}
+
+    builder = StateGraph(GraphState)
+    builder.add_node("planner", planner)
+    builder.add_node("coder", coder)
+    builder.add_node("reviewer", reviewer)
+    builder.add_node("gate", gate)
+    builder.add_node("execute", execute)
+    builder.add_node("publish", publish)
+    builder.add_edge(START, "planner")
+    builder.add_edge("planner", "coder")
+    builder.add_edge("coder", "reviewer")
+    builder.add_edge("reviewer", "gate")
+    builder.add_conditional_edges("gate", after_gate, {"execute": "execute", END: END})
+    builder.add_conditional_edges(
+        "execute", after_execute, {"coder": "coder", "publish": "publish"}
+    )
+    builder.add_edge("publish", END)
+    previous_command = os.environ.get("TEST_COMMAND")
+    previous_graph = web.graph
+    leaked = _python_command(
+        "import sys; sys.stderr.write('LEAKED\\n'); sys.exit(1)"
+    )
+    failing = _python_command("import sys; sys.exit(1)")
+    home = ""
+    body = ""
+    empty_body = ""
+    failed_state: dict = {}
+    skipped_state: dict = {}
+    with tempfile.TemporaryDirectory() as directory:
+        connection = sqlite3.connect(
+            os.path.join(directory, "checkpoints.sqlite"),
+            check_same_thread=False,
+        )
+        stub = builder.compile(checkpointer=SqliteSaver(connection))
+        os.environ["TEST_COMMAND"] = leaked
+        web.graph = stub
+        try:
+            client = TestClient(web.app)
+            home = client.get("/").text
+            started = client.post(
+                "/start",
+                data={
+                    "task": "print from test command",
+                    "TARGET_DIR": "",
+                    "TEST_COMMAND": failing,
+                },
+            )
+            if os.environ.get("TEST_COMMAND") != leaked:
+                return False
+            thread_id = started.url.path.rstrip("/").rsplit("/", 1)[-1]
+            body = _approve_until_settled(client, thread_id, leaked)
+            if not body:
+                return False
+            failed_state = web.load_snapshot(stub, thread_id) or {}
+            empty = client.post(
+                "/start",
+                data={
+                    "task": "print from empty command",
+                    "TARGET_DIR": "",
+                    "TEST_COMMAND": "   ",
+                },
+            )
+            if os.environ.get("TEST_COMMAND") != leaked:
+                return False
+            empty_id = empty.url.path.rstrip("/").rsplit("/", 1)[-1]
+            empty_body = _approve_until_settled(client, empty_id, leaked)
+            if not empty_body:
+                return False
+            skipped_state = web.load_snapshot(stub, empty_id) or {}
+            if os.environ.get("TEST_COMMAND") != leaked:
+                return False
+        finally:
+            web.graph = previous_graph
+            if previous_command is None:
+                os.environ.pop("TEST_COMMAND", None)
+            else:
+                os.environ["TEST_COMMAND"] = previous_command
+    failed_page = html.unescape(body)
+    skipped_page = html.unescape(empty_body)
+    return (
+        'name="TEST_COMMAND"' in home
+        and str(failed_state.get("stderr", "")).startswith("TEST_COMMAND exited")
+        and "LEAKED" not in str(failed_state.get("stderr", ""))
+        and failed_state.get("pr_url") == ""
+        and failed_state.get("stdout") == "from-dashboard-test\n"
+        and "TEST_COMMAND exited" in failed_page
+        and "LEAKED" not in failed_page
+        and "reached" not in failed_page
+        and skipped_state.get("stderr") == ""
+        and skipped_state.get("pr_url") == "reached"
+        and skipped_state.get("stdout") == "from-dashboard-test\n"
+        and "TEST_COMMAND exited" not in skipped_page
+        and "LEAKED" not in skipped_page
+        and "reached" in skipped_page
+    )
+
+
 def _target_dir_ok() -> bool:
     source = "print('from-target-dir')\n"
     previous = os.environ.get("TARGET_DIR")
@@ -806,6 +931,12 @@ def main() -> int:
     results.append(("post TARGET_DIR from the dashboard", form_ok))
     print(
         ("pass: " if form_ok else "fail: ") + "post TARGET_DIR from the dashboard"
+    )
+    command_form_ok = _dashboard_test_command_form_ok()
+    results.append(("post TEST_COMMAND from the dashboard", command_form_ok))
+    print(
+        ("pass: " if command_form_ok else "fail: ")
+        + "post TEST_COMMAND from the dashboard"
     )
     for name, ok in _test_command_cases():
         results.append((name, ok))
