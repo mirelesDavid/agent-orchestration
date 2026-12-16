@@ -60,6 +60,42 @@ def _run_file(path: str, cwd: str) -> tuple[str, str]:
     return _clip(completed.stdout), _clip(completed.stderr)
 
 
+def _test_failure(command: str, cwd: str) -> str:
+    try:
+        completed = subprocess.run(
+            command,
+            cwd=cwd,
+            shell=True,
+            capture_output=True,
+            text=True,
+            timeout=_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as error:
+        stderr = error.stderr or ""
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", "replace")
+        return _clip(stderr + "\nTEST_COMMAND timed out after 5 seconds.")
+    if completed.returncode == 0:
+        return ""
+    detail = completed.stderr.strip() or completed.stdout.strip()
+    failure = "TEST_COMMAND exited " + str(completed.returncode)
+    if detail:
+        failure = failure + "\n" + detail
+    return _clip(failure)
+
+
+def _with_test(stdout: str, stderr: str, cwd: str) -> tuple[str, str]:
+    command = os.environ.get("TEST_COMMAND", "").strip()
+    if not command:
+        return stdout, stderr
+    failure = _test_failure(command, cwd)
+    if not failure:
+        return stdout, stderr
+    if stderr and not stderr.endswith("\n"):
+        stderr = stderr + "\n"
+    return stdout, _clip(stderr + failure)
+
+
 def run_python(source: str) -> tuple[str, str]:
     if not source.strip():
         return "", "No Python to run."
@@ -70,9 +106,9 @@ def run_python(source: str) -> tuple[str, str]:
         path = os.path.join(target, snippet_path(branch))
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(source)
-        return _run_file(path, target)
+        return _with_test(*_run_file(path, target), target)
     with tempfile.TemporaryDirectory() as directory:
         path = os.path.join(directory, "snippet.py")
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(source)
-        return _run_file(path, directory)
+        return _with_test(*_run_file(path, directory), directory)

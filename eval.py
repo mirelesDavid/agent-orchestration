@@ -1,6 +1,7 @@
 import html
 import io
 import os
+import shlex
 import sqlite3
 import sys
 import tempfile
@@ -373,6 +374,58 @@ def _publish_skip_ok() -> bool:
             os.environ["GITHUB_REPOSITORY"] = previous_repo
 
 
+def _python_command(script: str) -> str:
+    return shlex.quote(sys.executable) + " -c " + shlex.quote(script)
+
+
+def _test_command_cases() -> list[tuple[str, bool]]:
+    previous_command = os.environ.get("TEST_COMMAND")
+    previous_target = os.environ.get("TARGET_DIR")
+    code = "print('Hello, World!')\n"
+    exit_1_if_snippet = (
+        "import os, sys; sys.exit(1 if os.path.isfile('snippet.py') else 0)"
+    )
+    exit_0_if_snippet = (
+        "import os, sys; sys.exit(0 if os.path.isfile('snippet.py') else 1)"
+    )
+    exit_1_if_generated = (
+        "import os, sys; sys.exit(1 if os.path.isdir('generated') else 0)"
+    )
+    os.environ.pop("TARGET_DIR", None)
+    try:
+        os.environ["TEST_COMMAND"] = _python_command(exit_1_if_snippet)
+        failed, _ = _probe(code, code)
+        fail_ok = failed["pr_url"] == "" and failed["stdout"] == "Hello, World!\n"
+        os.environ["TEST_COMMAND"] = _python_command(exit_0_if_snippet)
+        passed, _ = _probe(code, code)
+        pass_ok = (
+            passed["pr_url"] == "reached"
+            and passed["stdout"] == "Hello, World!\n"
+            and passed["stderr"] == ""
+        )
+        with tempfile.TemporaryDirectory() as target:
+            os.environ["TARGET_DIR"] = target
+            os.environ["TEST_COMMAND"] = _python_command(exit_1_if_generated)
+            targeted, _ = _probe(code, code)
+            target_ok = (
+                targeted["pr_url"] == "" and targeted["stdout"] == "Hello, World!\n"
+            )
+    finally:
+        if previous_command is None:
+            os.environ.pop("TEST_COMMAND", None)
+        else:
+            os.environ["TEST_COMMAND"] = previous_command
+        if previous_target is None:
+            os.environ.pop("TARGET_DIR", None)
+        else:
+            os.environ["TARGET_DIR"] = previous_target
+    return [
+        ("skip publish when TEST_COMMAND exits 1", fail_ok),
+        ("publish when TEST_COMMAND exits 0", pass_ok),
+        ("skip publish when TEST_COMMAND exits 1 in TARGET_DIR", target_ok),
+    ]
+
+
 def main() -> int:
     failed = 0
     results: list[tuple[str, bool]] = []
@@ -427,6 +480,9 @@ def main() -> int:
         ("pass: " if pause_ok else "fail: ")
         + "show repair attempts and stderr on pause"
     )
+    for name, ok in _test_command_cases():
+        results.append((name, ok))
+        print(("pass: " if ok else "fail: ") + name)
     failed = len([ok for _, ok in results if not ok])
     print(f"{len(results) - failed}/{len(results)} passed")
     return 1 if failed else 0
