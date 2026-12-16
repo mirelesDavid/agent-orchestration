@@ -1,4 +1,6 @@
 import html
+import os
+import threading
 import uuid
 
 from fastapi import FastAPI, Form
@@ -17,11 +19,31 @@ FIELDS = (
     "stderr",
     "pr_url",
     "attempts",
+    "branch",
 )
 
 app = FastAPI()
 graph = None
 current = {"error": ""}
+targets: dict[str, str] = {}
+_target_lock = threading.Lock()
+
+
+def invoke_with_target(compiled, payload, config: dict, target_dir: str):
+    with _target_lock:
+        previous = os.environ.get("TARGET_DIR")
+        try:
+            stripped = (target_dir or "").strip()
+            if stripped:
+                os.environ["TARGET_DIR"] = stripped
+            else:
+                os.environ.pop("TARGET_DIR", None)
+            return compiled.invoke(payload, config)
+        finally:
+            if previous is None:
+                os.environ.pop("TARGET_DIR", None)
+            else:
+                os.environ["TARGET_DIR"] = previous
 
 
 def get_graph():
@@ -34,7 +56,6 @@ def get_graph():
 def blank(task: str) -> dict[str, str]:
     state = {field: "" for field in FIELDS}
     state["task"] = task
-    state["branch"] = ""
     return state
 
 
@@ -104,6 +125,7 @@ def list_page(runs: list[dict[str, str]], error: str = "") -> str:
   {shown}
   <form method="post" action="/start">
     <label>task <input name="task" value="add a hello function" size="60"></label>
+    <label>TARGET_DIR <input name="TARGET_DIR" value="" size="60"></label>
     <button type="submit">run</button>
   </form>
   <table>
@@ -167,11 +189,17 @@ def show_run(thread_id: str) -> str:
 
 
 @app.post("/start")
-def start(task: str = Form()):
+def start(task: str = Form(), TARGET_DIR: str = Form("")):
     current["error"] = ""
     thread_id = uuid.uuid4().hex[:8]
+    targets[thread_id] = TARGET_DIR
     try:
-        get_graph().invoke(blank(task), {"configurable": {"thread_id": thread_id}})
+        invoke_with_target(
+            get_graph(),
+            blank(task),
+            {"configurable": {"thread_id": thread_id}},
+            TARGET_DIR,
+        )
     except Exception as error:
         current["error"] = str(error)
         return HTMLResponse(list_page(run_rows(get_graph()), current["error"]))
@@ -188,9 +216,11 @@ def decide(thread_id: str, decision: str = Form()) -> str:
     if decision not in ("approve", "reject"):
         decision = "reject"
     try:
-        get_graph().invoke(
+        invoke_with_target(
+            get_graph(),
             Command(resume=decision),
             {"configurable": {"thread_id": thread_id}},
+            targets.get(thread_id, ""),
         )
     except Exception as error:
         current["error"] = str(error)
