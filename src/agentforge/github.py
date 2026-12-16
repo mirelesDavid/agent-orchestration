@@ -51,6 +51,10 @@ def _env(name: str) -> str:
     return ""
 
 
+def snippet_path(branch: str) -> str:
+    return "generated/" + branch + ".py"
+
+
 def open_pull_request(task: str, source: str, stdout: str) -> str:
     token = _env("GITHUB_TOKEN")
     repository = _env("GITHUB_REPOSITORY")
@@ -71,7 +75,7 @@ def open_pull_request(task: str, source: str, stdout: str) -> str:
     _request(
         token,
         "PUT",
-        prefix + "/contents/generated/snippet.py",
+        prefix + "/contents/" + snippet_path(branch),
         {
             "message": "Add snippet for " + task,
             "content": base64.b64encode(source.encode()).decode(),
