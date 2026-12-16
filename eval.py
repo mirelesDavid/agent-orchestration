@@ -605,7 +605,11 @@ def _test_command_cases() -> list[tuple[str, bool]]:
     try:
         os.environ["TEST_COMMAND"] = _python_command(exit_1_if_snippet)
         failed, _ = _probe(code, code)
-        fail_ok = failed["pr_url"] == "" and failed["stdout"] == "Hello, World!\n"
+        fail_ok = (
+            failed["pr_url"] == ""
+            and failed["stdout"] == "Hello, World!\n"
+            and failed["stderr"].startswith("TEST_COMMAND exited")
+        )
         os.environ["TEST_COMMAND"] = _python_command(exit_0_if_snippet)
         passed, _ = _probe(code, code)
         pass_ok = (
@@ -618,7 +622,9 @@ def _test_command_cases() -> list[tuple[str, bool]]:
             os.environ["TEST_COMMAND"] = _python_command(exit_1_if_generated)
             targeted, _ = _probe(code, code)
             target_ok = (
-                targeted["pr_url"] == "" and targeted["stdout"] == "Hello, World!\n"
+                targeted["pr_url"] == ""
+                and targeted["stdout"] == "Hello, World!\n"
+                and targeted["stderr"].startswith("TEST_COMMAND exited")
             )
     finally:
         if previous_command is None:
