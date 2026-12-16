@@ -26,7 +26,7 @@ After the answer, the run prints `approval:`. On `approve`, it also prints `stdo
 .venv/bin/uvicorn web:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000`. Submit a task. The page pauses on the review. Choose `approve` or `reject`. Any other answer is stored as `reject`.
+Open `http://127.0.0.1:8000`. Submit a task. The page pauses on the review. Choose `approve` or `reject`. Any other answer is stored as `reject`. Stop the server and start it again. The same pause is still on the page. `.agentforge/` holds that checkpoint and is gitignored.
 
 ```
 APPROVAL=approve .venv/bin/python main.py

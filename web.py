@@ -1,4 +1,5 @@
 import html
+import os
 import uuid
 
 from fastapi import FastAPI, Form
@@ -6,6 +7,7 @@ from fastapi.responses import HTMLResponse
 from langgraph.types import Command
 
 from agentforge import build_graph
+from agentforge.graph import store_dir
 
 FIELDS = (
     "task",
@@ -22,6 +24,35 @@ FIELDS = (
 app = FastAPI()
 graph = build_graph()
 current = {"thread_id": "", "snapshot": None, "error": ""}
+
+
+def thread_path() -> str:
+    return os.path.join(store_dir(), "thread")
+
+
+def save_thread(thread_id: str) -> None:
+    with open(thread_path(), "w", encoding="utf-8") as handle:
+        handle.write(thread_id)
+
+
+def restore() -> None:
+    path = thread_path()
+    if not os.path.isfile(path):
+        return
+    thread_id = open(path, encoding="utf-8").read().strip()
+    if not thread_id:
+        return
+    saved = graph.get_state({"configurable": {"thread_id": thread_id}})
+    state = dict(saved.values)
+    if saved.interrupts:
+        state["__interrupt__"] = saved.interrupts
+    elif not state:
+        return
+    current["thread_id"] = thread_id
+    current["snapshot"] = state
+
+
+restore()
 
 
 def blank(task: str) -> dict[str, str]:
@@ -81,6 +112,7 @@ def home() -> str:
 def start(task: str = Form()) -> str:
     current["error"] = ""
     thread_id = uuid.uuid4().hex[:8]
+    save_thread(thread_id)
     try:
         snapshot = graph.invoke(
             blank(task), {"configurable": {"thread_id": thread_id}}

@@ -1,6 +1,8 @@
+import os
+import sqlite3
 from typing import TypedDict
 
-from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
@@ -90,7 +92,17 @@ def publish(state: GraphState) -> dict[str, str]:
     return {"pr_url": url}
 
 
+def store_dir() -> str:
+    directory = os.path.join(os.getcwd(), ".agentforge")
+    os.makedirs(directory, exist_ok=True)
+    return directory
+
+
 def build_graph():
+    connection = sqlite3.connect(
+        os.path.join(store_dir(), "checkpoints.sqlite"),
+        check_same_thread=False,
+    )
     graph = StateGraph(GraphState)
     graph.add_node("planner", planner)
     graph.add_node("coder", coder)
@@ -107,4 +119,4 @@ def build_graph():
         "execute", after_execute, {"coder": "coder", "publish": "publish"}
     )
     graph.add_edge("publish", END)
-    return graph.compile(checkpointer=InMemorySaver())
+    return graph.compile(checkpointer=SqliteSaver(connection))
