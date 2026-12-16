@@ -38,11 +38,11 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 ## Evaluation
 
-`eval.py` holds three fixed tasks. Each task has source text and an expected stdout. The harness takes the first Python fence, or the whole string when there is no fence, and runs it with `run_python`. A case passes when stdout matches and stderr is empty. Two more cases drive `execute` and `after_execute` with fixed snippets. The first snippet raises `ZeroDivisionError`. The repair snippet prints `Hello, World!`. A second failure stays on the failing snippet, leaves `pr_url` empty, and visits `coder` twice. One more case checks that `snippet_path` returns `generated/<branch>.py` and not `generated/snippet.py`. The model is not called, so the check stays fixed and no pull request is opened.
+`eval.py` holds three fixed tasks. Each task has source text and an expected stdout. The harness takes the first Python fence, or the whole string when there is no fence, and runs it with `run_python`. A case passes when stdout matches and stderr is empty. Two more cases drive `execute` and `after_execute` with fixed snippets. The first snippet raises `ZeroDivisionError`. The repair snippet prints `Hello, World!`. A second failure stays on the failing snippet, leaves `pr_url` empty, and visits `coder` twice. One more case checks that `snippet_path` returns `generated/<branch>.py` and not `generated/snippet.py`. Another sets `TASK` to `print 2` and checks `chosen_task`. The model is not called, so the check stays fixed and no pull request is opened.
 
 ## Invoke
 
-`main.py` invokes the graph, then resumes it after the pause. The task is `add a hello function`.
+`main.py` invokes the graph, then resumes it after the pause. It reads `TASK` from the environment when that value is set, and otherwise uses `add a hello function`.
 
 ## Model
 
