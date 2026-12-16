@@ -22,28 +22,32 @@ FIELDS = (
     "branch",
 )
 
+ENV_KEYS = ("TARGET_DIR", "TEST_COMMAND")
+
 app = FastAPI()
 graph = None
 current = {"error": ""}
-targets: dict[str, str] = {}
-_target_lock = threading.Lock()
+thread_env: dict[str, dict[str, str]] = {}
+_env_lock = threading.Lock()
 
 
-def invoke_with_target(compiled, payload, config: dict, target_dir: str):
-    with _target_lock:
-        previous = os.environ.get("TARGET_DIR")
+def invoke_with_env(compiled, payload, config: dict, overlay: dict[str, str]):
+    with _env_lock:
+        previous = {key: os.environ.get(key) for key in ENV_KEYS}
         try:
-            stripped = (target_dir or "").strip()
-            if stripped:
-                os.environ["TARGET_DIR"] = stripped
-            else:
-                os.environ.pop("TARGET_DIR", None)
+            for key in ENV_KEYS:
+                value = (overlay.get(key) or "").strip()
+                if value:
+                    os.environ[key] = value
+                else:
+                    os.environ.pop(key, None)
             return compiled.invoke(payload, config)
         finally:
-            if previous is None:
-                os.environ.pop("TARGET_DIR", None)
-            else:
-                os.environ["TARGET_DIR"] = previous
+            for key in ENV_KEYS:
+                if previous[key] is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = previous[key]
 
 
 def get_graph():
@@ -126,6 +130,7 @@ def list_page(runs: list[dict[str, str]], error: str = "") -> str:
   <form method="post" action="/start">
     <label>task <input name="task" value="add a hello function" size="60"></label>
     <label>TARGET_DIR <input name="TARGET_DIR" value="" size="60"></label>
+    <label>TEST_COMMAND <input name="TEST_COMMAND" value="" size="60"></label>
     <button type="submit">run</button>
   </form>
   <table>
@@ -189,16 +194,21 @@ def show_run(thread_id: str) -> str:
 
 
 @app.post("/start")
-def start(task: str = Form(), TARGET_DIR: str = Form("")):
+def start(
+    task: str = Form(),
+    TARGET_DIR: str = Form(""),
+    TEST_COMMAND: str = Form(""),
+):
     current["error"] = ""
     thread_id = uuid.uuid4().hex[:8]
-    targets[thread_id] = TARGET_DIR
+    overlay = {"TARGET_DIR": TARGET_DIR, "TEST_COMMAND": TEST_COMMAND}
+    thread_env[thread_id] = overlay
     try:
-        invoke_with_target(
+        invoke_with_env(
             get_graph(),
             blank(task),
             {"configurable": {"thread_id": thread_id}},
-            TARGET_DIR,
+            overlay,
         )
     except Exception as error:
         current["error"] = str(error)
@@ -216,11 +226,11 @@ def decide(thread_id: str, decision: str = Form()) -> str:
     if decision not in ("approve", "reject"):
         decision = "reject"
     try:
-        invoke_with_target(
+        invoke_with_env(
             get_graph(),
             Command(resume=decision),
             {"configurable": {"thread_id": thread_id}},
-            targets.get(thread_id, ""),
+            thread_env.get(thread_id, {}),
         )
     except Exception as error:
         current["error"] = str(error)
