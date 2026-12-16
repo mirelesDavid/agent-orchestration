@@ -1,11 +1,14 @@
 import html
 import io
 import os
+import sqlite3
 import sys
 import tempfile
+import threading
 
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command
 
@@ -139,45 +142,70 @@ def _dashboard_list_ok() -> bool:
     builder.add_edge("coder", "reviewer")
     builder.add_edge("reviewer", "gate")
     builder.add_edge("gate", END)
-    stub = builder.compile(checkpointer=MemorySaver())
-    stub.invoke(web.blank("print one"), {"configurable": {"thread_id": "aaaa1111"}})
-    stub.invoke(web.blank("print two"), {"configurable": {"thread_id": "bbbb2222"}})
-    stub.invoke(Command(resume="reject"), {"configurable": {"thread_id": "bbbb2222"}})
-    previous = web.graph
-    web.graph = stub
-    try:
-        client = TestClient(web.app)
-        body = client.get("/").text
-        detail = client.get("/run/aaaa1111").text
-    finally:
-        web.graph = previous
-    rows = web.run_rows(stub)
-    tasks = [run["task"] for run in rows]
-    statuses = {run["thread_id"]: run["status"] for run in rows}
-    return (
-        len(rows) == 2
-        and body.count('class="run"') == 2
-        and "print one" in body
-        and "print two" in body
-        and "aaaa1111" in body
-        and "bbbb2222" in body
-        and "paused" in body
-        and "rejected" in body
-        and tasks.count("print one") == 1
-        and tasks.count("print two") == 1
-        and statuses["aaaa1111"] == "paused"
-        and statuses["bbbb2222"] == "rejected"
-        and "<dt>task</dt>" in detail
-        and "print one" in detail
-        and "<dt>plan</dt>" in detail
-        and "<dt>code</dt>" in detail
-        and "<dt>review</dt>" in detail
-        and "<dt>approval</dt>" in detail
-        and "<dt>stdout</dt>" in detail
-        and "<dt>stderr</dt>" in detail
-        and "<dt>pr_url</dt>" in detail
-        and "<dt>attempts</dt>" in detail
-    )
+    with tempfile.TemporaryDirectory() as directory:
+        connection = sqlite3.connect(
+            os.path.join(directory, "checkpoints.sqlite"),
+            check_same_thread=False,
+        )
+        stub = builder.compile(checkpointer=SqliteSaver(connection))
+        stub.invoke(web.blank("print one"), {"configurable": {"thread_id": "aaaa1111"}})
+        stub.invoke(web.blank("print two"), {"configurable": {"thread_id": "bbbb2222"}})
+        stub.invoke(Command(resume="reject"), {"configurable": {"thread_id": "bbbb2222"}})
+        previous = web.graph
+        web.graph = stub
+        try:
+            client = TestClient(web.app)
+            home: dict[str, str] = {}
+
+            def get_home() -> None:
+                home["body"] = client.get("/").text
+
+            worker = threading.Thread(target=get_home, daemon=True)
+            worker.start()
+            worker.join(3)
+            if worker.is_alive() or "body" not in home:
+                return False
+            body = home["body"]
+            detail = client.get("/run/aaaa1111").text
+            listed: dict[str, list[dict[str, str]]] = {}
+
+            def get_rows() -> None:
+                listed["rows"] = web.run_rows(stub)
+
+            row_worker = threading.Thread(target=get_rows, daemon=True)
+            row_worker.start()
+            row_worker.join(3)
+            if row_worker.is_alive() or "rows" not in listed:
+                return False
+            rows = listed["rows"]
+        finally:
+            web.graph = previous
+        tasks = [run["task"] for run in rows]
+        statuses = {run["thread_id"]: run["status"] for run in rows}
+        return (
+            len(rows) == 2
+            and body.count('class="run"') == 2
+            and "print one" in body
+            and "print two" in body
+            and "aaaa1111" in body
+            and "bbbb2222" in body
+            and "paused" in body
+            and "rejected" in body
+            and tasks.count("print one") == 1
+            and tasks.count("print two") == 1
+            and statuses["aaaa1111"] == "paused"
+            and statuses["bbbb2222"] == "rejected"
+            and "<dt>task</dt>" in detail
+            and "print one" in detail
+            and "<dt>plan</dt>" in detail
+            and "<dt>code</dt>" in detail
+            and "<dt>review</dt>" in detail
+            and "<dt>approval</dt>" in detail
+            and "<dt>stdout</dt>" in detail
+            and "<dt>stderr</dt>" in detail
+            and "<dt>pr_url</dt>" in detail
+            and "<dt>attempts</dt>" in detail
+        )
 
 
 def _show_repair_pause_ok() -> bool:
