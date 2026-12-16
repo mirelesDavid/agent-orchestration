@@ -18,7 +18,7 @@ START goes to `planner`. `planner` goes to `coder`. `coder` goes to `reviewer`. 
 
 ## Approval
 
-`build_graph` compiles with an in-memory checkpointer, so `gate` can pause. `main.py` passes thread id `local`. On the pause it prints `paused:` and the review and code. It resumes with `approve` or `reject`.
+`build_graph` compiles with a SQLite checkpointer at `.agentforge/checkpoints.sqlite`, so `gate` can pause. That directory is gitignored. A new process with the same thread id reads the same pause. `main.py` passes thread id `local`. On the pause it prints `paused:` and the review and code. It resumes with `approve` or `reject`.
 
 Set `APPROVAL` to one of those two words to answer without a prompt. At a terminal, the script asks. Any other answer, including a missing `APPROVAL` when stdin is not a terminal, is stored as `reject`.
 
@@ -34,7 +34,7 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 ## Dashboard
 
-`web.py` is a FastAPI app at the repository root. It calls `build_graph()` once and keeps one run, `{thread_id, snapshot}`. The checkpointer lives on that graph, so resume uses the same object and the same thread id. A snapshot with `__interrupt__` is the pause. Approve and reject are the same words `gate` already accepts. Any other answer is stored as `reject`. The page shows `task`, `plan`, `code`, `review`, `approval`, `stdout`, `stderr`, and `pr_url`.
+`web.py` is a FastAPI app at the repository root. It calls `build_graph()` once and keeps one run, `{thread_id, snapshot}`. The thread id is also written to `.agentforge/thread`. On startup the page loads that thread from SQLite. A snapshot with `__interrupt__` is the pause. Approve and reject are the same words `gate` already accepts. Any other answer is stored as `reject`. The page shows `task`, `plan`, `code`, `review`, `approval`, `stdout`, `stderr`, and `pr_url`.
 
 ## Evaluation
 
