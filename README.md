@@ -47,7 +47,7 @@ APPROVAL=approve .venv/bin/python main.py
 .venv/bin/uvicorn web:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000`. `web.py` runs the same graph and lists stored runs.
+Open `http://127.0.0.1:8000`. `web.py` runs the same graph and lists stored runs. The home form accepts `TARGET_DIR` for that run without changing the shell environment afterward.
 
 ## Design choices
 

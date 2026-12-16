@@ -211,6 +211,7 @@ def _dashboard_list_ok() -> bool:
             and "<dt>stderr</dt>" in detail
             and "<dt>pr_url</dt>" in detail
             and "<dt>attempts</dt>" in detail
+            and "<dt>branch</dt>" in detail
         )
 
 
@@ -277,6 +278,111 @@ def _show_repair_pause_ok() -> bool:
         and paused in shown
         and "ZeroDivisionError" in shown
     )
+
+
+def _dashboard_target_dir_form_ok() -> bool:
+    def planner(state: GraphState) -> dict[str, str]:
+        return {"plan": "plan"}
+
+    def coder(state: GraphState) -> dict[str, str]:
+        return {"code": "print('from-dashboard-target')\n"}
+
+    def reviewer(state: GraphState) -> dict[str, str]:
+        return {"review": "accept"}
+
+    def publish(state: GraphState) -> dict[str, str]:
+        return {"pr_url": ""}
+
+    builder = StateGraph(GraphState)
+    builder.add_node("planner", planner)
+    builder.add_node("coder", coder)
+    builder.add_node("reviewer", reviewer)
+    builder.add_node("gate", gate)
+    builder.add_node("execute", execute)
+    builder.add_node("publish", publish)
+    builder.add_edge(START, "planner")
+    builder.add_edge("planner", "coder")
+    builder.add_edge("coder", "reviewer")
+    builder.add_edge("reviewer", "gate")
+    builder.add_conditional_edges("gate", after_gate, {"execute": "execute", END: END})
+    builder.add_conditional_edges(
+        "execute", after_execute, {"coder": "coder", "publish": "publish"}
+    )
+    builder.add_edge("publish", END)
+    previous_target = os.environ.get("TARGET_DIR")
+    previous_graph = web.graph
+    with tempfile.TemporaryDirectory() as directory:
+        leaked = os.path.join(directory, "leaked")
+        work = os.path.join(directory, "work")
+        os.makedirs(leaked)
+        os.makedirs(work)
+        connection = sqlite3.connect(
+            os.path.join(directory, "checkpoints.sqlite"),
+            check_same_thread=False,
+        )
+        stub = builder.compile(checkpointer=SqliteSaver(connection))
+        os.environ["TARGET_DIR"] = leaked
+        web.graph = stub
+        try:
+            client = TestClient(web.app)
+            home = client.get("/").text
+            started = client.post(
+                "/start",
+                data={"task": "print from target", "TARGET_DIR": work},
+            )
+            if os.environ.get("TARGET_DIR") != leaked:
+                return False
+            thread_id = started.url.path.rstrip("/").rsplit("/", 1)[-1]
+            decided = client.post(
+                "/run/" + thread_id + "/decide",
+                data={"decision": "approve"},
+            )
+            if os.environ.get("TARGET_DIR") != leaked:
+                return False
+            body = decided.text
+            page = client.get("/run/" + thread_id).text
+            empty = client.post(
+                "/start",
+                data={"task": "print from empty", "TARGET_DIR": ""},
+            )
+            empty_id = empty.url.path.rstrip("/").rsplit("/", 1)[-1]
+            empty_page = client.post(
+                "/run/" + empty_id + "/decide",
+                data={"decision": "approve"},
+            ).text
+            if os.environ.get("TARGET_DIR") != leaked:
+                return False
+        finally:
+            web.graph = previous_graph
+            if previous_target is None:
+                os.environ.pop("TARGET_DIR", None)
+            else:
+                os.environ["TARGET_DIR"] = previous_target
+        generated = os.path.join(work, "generated")
+        if not os.path.isdir(generated):
+            return False
+        names = [
+            name
+            for name in os.listdir(generated)
+            if name.startswith("agentforge-") and name.endswith(".py")
+        ]
+        if len(names) != 1:
+            return False
+        branch = names[0][:-3]
+        path = snippet_path(branch)
+        with open(os.path.join(work, path), encoding="utf-8") as handle:
+            written = handle.read()
+        return (
+            'name="TARGET_DIR"' in home
+            and "<dt>branch</dt>" in body
+            and branch in body
+            and "<dt>branch</dt>" in page
+            and branch in page
+            and written == "print('from-dashboard-target')"
+            and not os.path.isdir(os.path.join(leaked, "generated"))
+            and "<dt>branch</dt>" in empty_page
+            and branch not in empty_page
+        )
 
 
 def _target_dir_ok() -> bool:
@@ -695,6 +801,11 @@ def main() -> int:
     print(
         ("pass: " if pause_ok else "fail: ")
         + "show repair attempts and stderr on pause"
+    )
+    form_ok = _dashboard_target_dir_form_ok()
+    results.append(("post TARGET_DIR from the dashboard", form_ok))
+    print(
+        ("pass: " if form_ok else "fail: ") + "post TARGET_DIR from the dashboard"
     )
     for name, ok in _test_command_cases():
         results.append((name, ok))
