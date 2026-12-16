@@ -26,6 +26,7 @@ def initial_state() -> dict[str, str]:
         "stderr": "",
         "pr_url": "",
         "attempts": "",
+        "branch": "",
     }
 
 

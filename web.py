@@ -34,6 +34,7 @@ def get_graph():
 def blank(task: str) -> dict[str, str]:
     state = {field: "" for field in FIELDS}
     state["task"] = task
+    state["branch"] = ""
     return state
 
 

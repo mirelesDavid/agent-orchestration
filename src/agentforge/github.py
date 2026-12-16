@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import subprocess
 import urllib.error
 import urllib.request
 import uuid
@@ -55,17 +56,94 @@ def snippet_path(branch: str) -> str:
     return "generated/" + branch + ".py"
 
 
-def open_pull_request(task: str, source: str, stdout: str) -> str:
+def _git_origin(target: str) -> bool:
+    git = os.path.join(target, ".git")
+    if not os.path.isdir(git) and not os.path.isfile(git):
+        return False
+    completed = subprocess.run(
+        ["git", "-C", target, "remote", "get-url", "origin"],
+        capture_output=True,
+        text=True,
+    )
+    return completed.returncode == 0 and bool(completed.stdout.strip())
+
+
+def _git_base(target: str) -> str:
+    for ref in ("origin/HEAD", "origin/main"):
+        completed = subprocess.run(
+            ["git", "-C", target, "rev-parse", "--verify", ref],
+            capture_output=True,
+            text=True,
+        )
+        if completed.returncode == 0:
+            return ref
+    return ""
+
+
+def _git_publish(target: str, branch: str, task: str, rel: str) -> None:
+    base = _git_base(target)
+    start = ["git", "-C", target, "checkout", "-b", branch]
+    if base:
+        start.append(base)
+    commands = [
+        start,
+        ["git", "-C", target, "add", "-f", "--", rel],
+        [
+            "git",
+            "-C",
+            target,
+            "-c",
+            "user.email=agentforge@local",
+            "-c",
+            "user.name=agentforge",
+            "commit",
+            "-m",
+            "Add snippet for " + task,
+            "--",
+            rel,
+        ],
+        ["git", "-C", target, "push", "-u", "origin", branch],
+    ]
+    for command in commands:
+        completed = subprocess.run(command, capture_output=True, text=True)
+        if completed.returncode != 0:
+            detail = (completed.stderr or completed.stdout or "").strip()
+            raise RuntimeError("git failed: " + " ".join(command) + ": " + detail)
+
+
+def open_pull_request(task: str, source: str, stdout: str, branch: str = "") -> str:
     token = _env("GITHUB_TOKEN")
     repository = _env("GITHUB_REPOSITORY")
     if not token or repository.count("/") != 1:
         return ""
     owner, name = repository.split("/", 1)
     prefix = "/repos/" + owner + "/" + name
+    target = os.environ.get("TARGET_DIR", "").strip()
+    if target and branch and _git_origin(target):
+        rel = snippet_path(branch)
+        path = os.path.join(target, rel)
+        if not os.path.isfile(path):
+            raise RuntimeError("snippet missing at " + path)
+        _git_publish(target, branch, task, rel)
+        repo = _request(token, "GET", prefix)
+        default_branch = repo["default_branch"]
+        pull = _request(
+            token,
+            "POST",
+            prefix + "/pulls",
+            {
+                "title": "agentforge: " + task,
+                "head": branch,
+                "base": default_branch,
+                "body": "Generated snippet.\n\nStdout:\n\n```\n" + stdout + "\n```\n",
+            },
+        )
+        return pull["html_url"]
+    if not branch:
+        branch = "agentforge-" + uuid.uuid4().hex[:8]
     repo = _request(token, "GET", prefix)
     default_branch = repo["default_branch"]
     ref = _request(token, "GET", prefix + "/git/ref/heads/" + default_branch)
-    branch = "agentforge-" + uuid.uuid4().hex[:8]
     _request(
         token,
         "POST",
