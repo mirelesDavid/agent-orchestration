@@ -96,19 +96,22 @@ def _with_test(stdout: str, stderr: str, cwd: str) -> tuple[str, str]:
     return stdout, _clip(stderr + failure)
 
 
-def run_python(source: str) -> tuple[str, str]:
+def run_python(source: str, branch: str = "") -> tuple[str, str, str]:
     if not source.strip():
-        return "", "No Python to run."
+        return "", "No Python to run.", ""
     target = os.environ.get("TARGET_DIR", "").strip()
     if target:
         os.makedirs(os.path.join(target, "generated"), exist_ok=True)
-        branch = "agentforge-" + uuid.uuid4().hex[:8]
+        if not branch:
+            branch = "agentforge-" + uuid.uuid4().hex[:8]
         path = os.path.join(target, snippet_path(branch))
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(source)
-        return _with_test(*_run_file(path, target), target)
+        stdout, stderr = _with_test(*_run_file(path, target), target)
+        return stdout, stderr, branch
     with tempfile.TemporaryDirectory() as directory:
         path = os.path.join(directory, "snippet.py")
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(source)
-        return _with_test(*_run_file(path, directory), directory)
+        stdout, stderr = _with_test(*_run_file(path, directory), directory)
+        return stdout, stderr, ""

@@ -21,6 +21,7 @@ class GraphState(TypedDict):
     stderr: str
     pr_url: str
     attempts: str
+    branch: str
 
 
 def planner(state: GraphState) -> dict[str, str]:
@@ -75,11 +76,13 @@ def after_gate(state: GraphState) -> str:
 
 
 def execute(state: GraphState) -> dict[str, str]:
-    stdout, stderr = run_python(extract_python(state["code"]))
+    stdout, stderr, branch = run_python(
+        extract_python(state["code"]), state.get("branch") or ""
+    )
     attempts = str(int(state["attempts"] or "0") + 1)
     print("stdout: " + stdout)
     print("stderr: " + stderr)
-    return {"stdout": stdout, "stderr": stderr, "attempts": attempts}
+    return {"stdout": stdout, "stderr": stderr, "attempts": attempts, "branch": branch}
 
 
 def after_execute(state: GraphState) -> str:
@@ -92,7 +95,10 @@ def publish(state: GraphState) -> dict[str, str]:
     url = ""
     if not state["stderr"].strip():
         url = open_pull_request(
-            state["task"], extract_python(state["code"]), state["stdout"]
+            state["task"],
+            extract_python(state["code"]),
+            state["stdout"],
+            state.get("branch", ""),
         )
     if not url:
         print("pull request: skipped")

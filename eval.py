@@ -3,9 +3,12 @@ import io
 import os
 import shlex
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
+import uuid
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import MemorySaver
@@ -13,7 +16,8 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command
 
-from agentforge.github import snippet_path
+import agentforge.github as github_module
+from agentforge.github import open_pull_request, snippet_path
 from main import chosen_task
 from agentforge.graph import GraphState, after_execute, after_gate, execute, gate, publish
 from agentforge.sandbox import extract_python, run_python
@@ -54,6 +58,7 @@ def _blank() -> GraphState:
         "stderr": "",
         "pr_url": "",
         "attempts": "",
+        "branch": "",
     }
 
 
@@ -283,7 +288,7 @@ def _target_dir_ok() -> bool:
             handle.write("keep\n")
         os.environ["TARGET_DIR"] = target
         try:
-            stdout, stderr = run_python(source)
+            stdout, stderr, _branch = run_python(source)
         finally:
             if previous is None:
                 os.environ.pop("TARGET_DIR", None)
@@ -378,6 +383,211 @@ def _python_command(script: str) -> str:
     return shlex.quote(sys.executable) + " -c " + shlex.quote(script)
 
 
+def _run_git(*args: str, cwd: str) -> None:
+    completed = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    if completed.returncode != 0:
+        raise RuntimeError((completed.stderr or completed.stdout or "").strip())
+
+
+def _init_target_repo(directory: str, bare: str) -> None:
+    _run_git("git", "init", "-b", "main", cwd=directory)
+    _run_git(
+        "git",
+        "-c",
+        "user.email=agentforge@local",
+        "-c",
+        "user.name=agentforge",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "init",
+        cwd=directory,
+    )
+    _run_git("git", "remote", "add", "origin", bare, cwd=directory)
+
+
+def _execute_stores_branch_ok() -> bool:
+    code = "print('branch-field')\n"
+    previous = os.environ.get("TARGET_DIR")
+    fixed = "agentforge-cafebabe"
+
+    class _FakeUUID:
+        hex = "cafebabe" + "0" * 24
+
+    with tempfile.TemporaryDirectory() as target:
+        os.environ["TARGET_DIR"] = target
+        try:
+            with patch.object(uuid, "uuid4", return_value=_FakeUUID()):
+                state = _blank()
+                state["code"] = code
+                result = execute(state)
+            if result.get("branch") != fixed:
+                return False
+            path = os.path.join(target, snippet_path(fixed))
+            if (
+                result["stdout"] != "branch-field\n"
+                or result["stderr"] != ""
+                or not os.path.isfile(path)
+            ):
+                return False
+            second_code = "print('reused-branch')\n"
+
+            class _OtherUUID:
+                hex = "deadbeef" + "0" * 24
+
+            with patch.object(uuid, "uuid4", return_value=_OtherUUID()):
+                again = execute(
+                    {
+                        **result,
+                        "task": state["task"],
+                        "plan": "",
+                        "code": second_code,
+                        "review": "",
+                        "approval": "",
+                        "pr_url": "",
+                        "branch": result["branch"],
+                    }
+                )
+            later = [
+                name
+                for name in os.listdir(os.path.join(target, "generated"))
+                if name.startswith("agentforge-") and name.endswith(".py")
+            ]
+            with open(path, encoding="utf-8") as handle:
+                contents = handle.read()
+            return (
+                again.get("branch") == fixed
+                and later == [fixed + ".py"]
+                and contents == extract_python(second_code)
+                and again["stdout"] == "reused-branch\n"
+            )
+        finally:
+            if previous is None:
+                os.environ.pop("TARGET_DIR", None)
+            else:
+                os.environ["TARGET_DIR"] = previous
+
+
+def _publish_same_branch_contents_ok() -> bool:
+    calls: list[tuple[str, str]] = []
+
+    def stub_request(token: str, method: str, path: str, payload: dict | None = None) -> dict:
+        calls.append((method, path))
+        if method == "GET" and path == "/repos/owner/name":
+            return {"default_branch": "main"}
+        if method == "GET" and path.endswith("/git/ref/heads/main"):
+            return {"object": {"sha": "abc"}}
+        if method == "POST" and path.endswith("/pulls"):
+            return {"html_url": "https://github.com/owner/name/pull/1"}
+        return {}
+
+    branch = "agentforge-feedface"
+    previous_token = os.environ.get("GITHUB_TOKEN")
+    previous_repo = os.environ.get("GITHUB_REPOSITORY")
+    previous_target = os.environ.get("TARGET_DIR")
+    os.environ["GITHUB_TOKEN"] = "test-token"
+    os.environ["GITHUB_REPOSITORY"] = "owner/name"
+    os.environ.pop("TARGET_DIR", None)
+    try:
+        with patch.object(github_module, "_request", stub_request):
+            url = open_pull_request("demo", "print(1)\n", "1\n", branch)
+    finally:
+        for name, previous in (
+            ("GITHUB_TOKEN", previous_token),
+            ("GITHUB_REPOSITORY", previous_repo),
+            ("TARGET_DIR", previous_target),
+        ):
+            if previous is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = previous
+    puts = [path for method, path in calls if method == "PUT"]
+    posts = [path for method, path in calls if method == "POST"]
+    return (
+        url == "https://github.com/owner/name/pull/1"
+        and posts == [
+            "/repos/owner/name/git/refs",
+            "/repos/owner/name/pulls",
+        ]
+        and puts == ["/repos/owner/name/contents/" + snippet_path(branch)]
+    )
+
+
+def _publish_target_git_ok() -> bool:
+    calls: list[tuple[str, str]] = []
+
+    def stub_request(token: str, method: str, path: str, payload: dict | None = None) -> dict:
+        calls.append((method, path))
+        if method == "GET" and path == "/repos/owner/name":
+            return {"default_branch": "main"}
+        if method == "POST" and path.endswith("/pulls"):
+            payload = payload or {}
+            return {
+                "html_url": "https://github.com/owner/name/pull/9",
+                "head": {"ref": payload.get("head", "")},
+            }
+        return {}
+
+    branch = "agentforge-beefdead"
+    source = "print('from-git-target')\n"
+    previous_token = os.environ.get("GITHUB_TOKEN")
+    previous_repo = os.environ.get("GITHUB_REPOSITORY")
+    previous_target = os.environ.get("TARGET_DIR")
+    with tempfile.TemporaryDirectory() as workspace:
+        bare = os.path.join(workspace, "remote.git")
+        target = os.path.join(workspace, "work")
+        os.makedirs(target)
+        os.makedirs(bare, exist_ok=True)
+        _run_git("git", "init", "--bare", "-b", "main", cwd=bare)
+        _init_target_repo(target, bare)
+        with open(os.path.join(target, ".gitignore"), "w", encoding="utf-8") as handle:
+            handle.write("generated/\n")
+        rel = snippet_path(branch)
+        os.makedirs(os.path.join(target, "generated"), exist_ok=True)
+        with open(os.path.join(target, rel), "w", encoding="utf-8") as handle:
+            handle.write(source)
+        os.environ["TARGET_DIR"] = target
+        os.environ["GITHUB_TOKEN"] = "test-token"
+        os.environ["GITHUB_REPOSITORY"] = "owner/name"
+        try:
+            with patch.object(github_module, "_request", stub_request):
+                url = open_pull_request("git task", source, "from-git-target\n", branch)
+            listed = subprocess.run(
+                ["git", "--git-dir", bare, "branch", "--list"],
+                capture_output=True,
+                text=True,
+            )
+            show = subprocess.run(
+                ["git", "--git-dir", bare, "show", branch + ":" + rel],
+                capture_output=True,
+                text=True,
+            )
+            puts = [path for method, path in calls if method == "PUT"]
+            posts = [path for method, path in calls if method == "POST"]
+            ok = (
+                url == "https://github.com/owner/name/pull/9"
+                and branch in listed.stdout
+                and show.returncode == 0
+                and show.stdout == source
+                and not puts
+                and posts == ["/repos/owner/name/pulls"]
+            )
+        finally:
+            if previous_token is None:
+                os.environ.pop("GITHUB_TOKEN", None)
+            else:
+                os.environ["GITHUB_TOKEN"] = previous_token
+            if previous_repo is None:
+                os.environ.pop("GITHUB_REPOSITORY", None)
+            else:
+                os.environ["GITHUB_REPOSITORY"] = previous_repo
+            if previous_target is None:
+                os.environ.pop("TARGET_DIR", None)
+            else:
+                os.environ["TARGET_DIR"] = previous_target
+        return ok
+
+
 def _test_command_cases() -> list[tuple[str, bool]]:
     previous_command = os.environ.get("TEST_COMMAND")
     previous_target = os.environ.get("TARGET_DIR")
@@ -430,7 +640,7 @@ def main() -> int:
     failed = 0
     results: list[tuple[str, bool]] = []
     for case in CASES:
-        stdout, stderr = run_python(extract_python(case["code"]))
+        stdout, stderr, _branch = run_python(extract_python(case["code"]))
         ok = stdout == case["stdout"] and stderr == ""
         results.append((case["task"], ok))
         print(("pass: " if ok else "fail: ") + case["task"])
@@ -483,6 +693,20 @@ def main() -> int:
     for name, ok in _test_command_cases():
         results.append((name, ok))
         print(("pass: " if ok else "fail: ") + name)
+    branch_ok = _execute_stores_branch_ok()
+    results.append(("store the snippet branch on execute", branch_ok))
+    print(("pass: " if branch_ok else "fail: ") + "store the snippet branch on execute")
+    contents_ok = _publish_same_branch_contents_ok()
+    results.append(("publish through contents with the stored branch", contents_ok))
+    print(
+        ("pass: " if contents_ok else "fail: ")
+        + "publish through contents with the stored branch"
+    )
+    git_ok = _publish_target_git_ok()
+    results.append(("publish from a TARGET_DIR git checkout", git_ok))
+    print(
+        ("pass: " if git_ok else "fail: ") + "publish from a TARGET_DIR git checkout"
+    )
     failed = len([ok for _, ok in results if not ok])
     print(f"{len(results) - failed}/{len(results)} passed")
     return 1 if failed else 0
