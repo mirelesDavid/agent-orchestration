@@ -19,7 +19,7 @@ python -m venv .venv
 - `TASK` replaces `add a hello function`.
 - `APPROVAL` is `approve` or `reject`. At a terminal, `main.py` asks. Any other answer is stored as `reject`.
 - `TARGET_DIR` writes `generated/<branch>.py` and uses that working directory. Leave `TARGET_DIR` empty to use a temporary directory.
-- `GITHUB_REPOSITORY` is `owner/name`. Missing `GITHUB_TOKEN` or `GITHUB_REPOSITORY` skips publish. When `GITHUB_REPOSITORY` is `mirelesDavid/agent-orchestration`, publish still opens an `agentforge-*` pull request and does not merge it.
+- `GITHUB_REPOSITORY` is `owner/name`. Missing `GITHUB_TOKEN` or `GITHUB_REPOSITORY` skips publish. When `GITHUB_REPOSITORY` is `mirelesDavid/agent-orchestration` and `TARGET_DIR` is empty, publish skips so this repository does not get `generated/<branch>.py`. Set `TARGET_DIR` to another checkout to open an `agentforge-*` pull request. Those pull requests stay unmerged.
 
 ## Run main.py
 

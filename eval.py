@@ -923,38 +923,22 @@ def _publish_product_repo_unmerged_ok() -> bool:
     os.environ["GITHUB_TOKEN"] = "test-token"
     os.environ.pop("TARGET_DIR", None)
 
-    def opened(repository: str) -> bool:
+    def skipped(repository: str) -> bool:
         calls: list[tuple[str, str]] = []
-        stub_url = "https://github.com/" + repository + "/pull/41"
 
         def stub_request(
             token: str, method: str, path: str, payload: dict | None = None
         ) -> dict:
             calls.append((method, path))
-            if method == "GET" and path == "/repos/" + repository:
-                return {"default_branch": "main"}
-            if method == "GET" and path.endswith("/git/ref/heads/main"):
-                return {"object": {"sha": "abc"}}
-            if method == "POST" and path.endswith("/pulls"):
-                return {"html_url": stub_url}
             return {}
 
         os.environ["GITHUB_REPOSITORY"] = repository
         with patch.object(github_module, "_request", stub_request):
             url = open_pull_request("demo", "print(1)\n", "1\n", branch)
-        pulls = [
-            path
-            for method, path in calls
-            if method == "POST" and path.endswith("/pulls")
-        ]
-        return (
-            url == stub_url
-            and pulls == ["/repos/" + repository + "/pulls"]
-            and not any(_merge_endpoint(path) for _, path in calls)
-        )
+        return url == "" and calls == []
 
     try:
-        return opened("mirelesDavid/agent-orchestration") and opened(
+        return skipped("mirelesDavid/agent-orchestration") and skipped(
             "mirelesdavid/agent-orchestration"
         )
     finally:
@@ -970,6 +954,71 @@ def _publish_product_repo_unmerged_ok() -> bool:
             os.environ.pop("TARGET_DIR", None)
         else:
             os.environ["TARGET_DIR"] = previous_target
+
+
+def _publish_product_repo_target_git_ok() -> bool:
+    repository = "mirelesDavid/agent-orchestration"
+    calls: list[tuple[str, str]] = []
+    stub_url = "https://github.com/" + repository + "/pull/42"
+
+    def stub_request(
+        token: str, method: str, path: str, payload: dict | None = None
+    ) -> dict:
+        calls.append((method, path))
+        if method == "GET" and path == "/repos/" + repository:
+            return {"default_branch": "main"}
+        if method == "POST" and path.endswith("/pulls"):
+            return {"html_url": stub_url}
+        return {}
+
+    branch = "agentforge-deedbeef"
+    source = "print('from-product-git')\n"
+    previous_token = os.environ.get("GITHUB_TOKEN")
+    previous_repo = os.environ.get("GITHUB_REPOSITORY")
+    previous_target = os.environ.get("TARGET_DIR")
+    with tempfile.TemporaryDirectory() as workspace:
+        bare = os.path.join(workspace, "remote.git")
+        target = os.path.join(workspace, "work")
+        os.makedirs(target)
+        os.makedirs(bare, exist_ok=True)
+        _run_git("git", "init", "--bare", "-b", "main", cwd=bare)
+        _init_target_repo(target, bare)
+        with open(os.path.join(target, ".gitignore"), "w", encoding="utf-8") as handle:
+            handle.write("generated/\n")
+        rel = snippet_path(branch)
+        os.makedirs(os.path.join(target, "generated"), exist_ok=True)
+        with open(os.path.join(target, rel), "w", encoding="utf-8") as handle:
+            handle.write(source)
+        os.environ["TARGET_DIR"] = target
+        os.environ["GITHUB_TOKEN"] = "test-token"
+        os.environ["GITHUB_REPOSITORY"] = repository
+        try:
+            with patch.object(github_module, "_request", stub_request):
+                url = open_pull_request(
+                    "product git task", source, "from-product-git\n", branch
+                )
+            puts = [path for method, path in calls if method == "PUT"]
+            posts = [path for method, path in calls if method == "POST"]
+            ok = (
+                url == stub_url
+                and not puts
+                and posts == ["/repos/" + repository + "/pulls"]
+                and not any(_merge_endpoint(path) for _, path in calls)
+            )
+        finally:
+            if previous_token is None:
+                os.environ.pop("GITHUB_TOKEN", None)
+            else:
+                os.environ["GITHUB_TOKEN"] = previous_token
+            if previous_repo is None:
+                os.environ.pop("GITHUB_REPOSITORY", None)
+            else:
+                os.environ["GITHUB_REPOSITORY"] = previous_repo
+            if previous_target is None:
+                os.environ.pop("TARGET_DIR", None)
+            else:
+                os.environ["TARGET_DIR"] = previous_target
+        return ok
 
 
 def _test_command_cases() -> list[tuple[str, bool]]:
@@ -1115,10 +1164,20 @@ def main() -> int:
         ("pass: " if git_ok else "fail: ") + "publish from a TARGET_DIR git checkout"
     )
     product_ok = _publish_product_repo_unmerged_ok()
-    results.append(("open an unmerged pull request for this repository", product_ok))
+    results.append(
+        ("skip publish into this repository without TARGET_DIR", product_ok)
+    )
     print(
         ("pass: " if product_ok else "fail: ")
-        + "open an unmerged pull request for this repository"
+        + "skip publish into this repository without TARGET_DIR"
+    )
+    product_git_ok = _publish_product_repo_target_git_ok()
+    results.append(
+        ("publish from TARGET_DIR for this repository", product_git_ok)
+    )
+    print(
+        ("pass: " if product_git_ok else "fail: ")
+        + "publish from TARGET_DIR for this repository"
     )
     failed = len([ok for _, ok in results if not ok])
     print(f"{len(results) - failed}/{len(results)} passed")

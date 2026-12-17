@@ -139,6 +139,8 @@ def open_pull_request(task: str, source: str, stdout: str, branch: str = "") -> 
             },
         )
         return pull["html_url"]
+    if repository.lower() == "mirelesdavid/agent-orchestration":
+        return ""
     if not branch:
         branch = "agentforge-" + uuid.uuid4().hex[:8]
     repo = _request(token, "GET", prefix)
