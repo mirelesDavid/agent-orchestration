@@ -32,6 +32,14 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 `GITHUB_TOKEN` is the credential. `GITHUB_REPOSITORY` is `owner/name`. `github.py` reads them from the environment, or from `.env` in the repository root, the same way `complete()` reads `ANTHROPIC_API_KEY`.
 
+### Git push and pull request API
+
+When `TARGET_DIR` is a git checkout with an `origin` remote and `branch` is set, `open_pull_request` pushes with `git` under `TARGET_DIR`, then calls `POST /repos/{owner}/{repo}/pulls` using `GITHUB_REPOSITORY`. The push uses whatever `origin` resolves to in that checkout. The API uses `owner` and `name` from `GITHUB_REPOSITORY`. The code does not verify that those refer to the same repository. Consumer workflow must set `GITHUB_REPOSITORY=owner/consumer-repo` and `TARGET_DIR` to a clone of that same repository.
+
+### Process-wide vs per-thread environment
+
+`GITHUB_TOKEN` and `GITHUB_REPOSITORY` are read from the process environment for every publish. The dashboard home form does not override them. `TARGET_DIR` and `TEST_COMMAND` are per dashboard thread. `web.py` overlays only those two names during `invoke` on a thread and stores them in the checkpointer sqlite for resume. A concurrent dashboard cannot target two different GitHub repositories in one process, because `GITHUB_REPOSITORY` is shared.
+
 ### Forge and consumer
 
 This repository is the forge. It owns the graph, dashboard, checkpointer, and eval harness. The consumer is a separate git checkout. Set `TARGET_DIR` to that path. `execute` writes `generated/<branch>.py` there. `TEST_COMMAND` runs there. `publish` opens the `agentforge-*` pull request against that origin instead of writing snippet files into this repository with the contents API. Those pull requests stay unmerged.
