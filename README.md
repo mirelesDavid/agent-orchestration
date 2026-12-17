@@ -10,7 +10,7 @@ The forge is `mirelesDavid/agent-orchestration`. It holds the graph, dashboard, 
 
 The consumer is a separate clone. Set `TARGET_DIR` to that path. The sandbox writes `generated/<branch>.py` there. `TEST_COMMAND` runs there. Publish opens an `agentforge-*` pull request on that origin. Those pull requests stay unmerged.
 
-The two-repo workflow is in [docs/consumer-workflow.md](docs/consumer-workflow.md). Skip-publish and git publish details are in [DECISIONS.md](DECISIONS.md).
+The two-repo workflow is in [docs/consumer-workflow.md](docs/consumer-workflow.md). Consumer checkout setup is in [docs/consumer-checkout-setup.md](docs/consumer-checkout-setup.md). Skip-publish and git publish details are in [DECISIONS.md](DECISIONS.md).
 
 ## Install
 

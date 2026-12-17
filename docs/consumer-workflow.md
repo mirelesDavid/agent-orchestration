@@ -12,6 +12,8 @@ The consumer is a separate git clone. Set `TARGET_DIR` to that path. `execute` w
 
 Set `GITHUB_REPOSITORY` to the consumer `owner/name`. That is the GitHub repository the pull request API uses.
 
+Step-by-step setup for a fresh consumer repository (clone, `.gitignore`, `origin`, token scopes, absolute `TARGET_DIR`, verification) is in [consumer-checkout-setup.md](consumer-checkout-setup.md).
+
 Leave `TARGET_DIR` empty to run in a temporary directory. When `GITHUB_REPOSITORY` is `mirelesDavid/agent-orchestration` and `TARGET_DIR` is empty, publish skips so this repository does not get `generated/<branch>.py`.
 
 ## Policy
