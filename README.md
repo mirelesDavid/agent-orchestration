@@ -2,6 +2,16 @@
 
 Agentforge is a LangGraph graph of `planner`, `coder`, `reviewer`, `gate`, `execute`, and `publish` on `claude-haiku-5-5`. The graph pauses at a human `gate`. A `python -I` sandbox runs the snippet. The graph allows one repair. Each run uses a unique `generated/<branch>.py` path. When `TARGET_DIR` is set, the sandbox writes and runs that file in that directory. Pull requests run `eval.py` through `.github/workflows/eval.yml`. Publish is skipped when `GITHUB_TOKEN` or `GITHUB_REPOSITORY` is missing. `agentforge-*` pull requests stay unmerged.
 
+## Forge and consumer
+
+Clone this repository to run agentforge. Generated snippets land in a different git checkout.
+
+The forge is `mirelesDavid/agent-orchestration`. It holds the graph, dashboard, checkpointer, and eval harness.
+
+The consumer is a separate clone. Set `TARGET_DIR` to that path. The sandbox writes `generated/<branch>.py` there. `TEST_COMMAND` runs there. Publish opens an `agentforge-*` pull request on that origin. Those pull requests stay unmerged.
+
+The two-repo workflow is in [docs/consumer-workflow.md](docs/consumer-workflow.md). Skip-publish and git publish details are in [DECISIONS.md](DECISIONS.md).
+
 ## Install
 
 Run these commands from the repository root.
@@ -51,4 +61,4 @@ Open `http://127.0.0.1:8000`. `web.py` runs the same graph and lists stored runs
 
 ## Design choices
 
-Package layout, graph edges, the sandbox, and skip-publish are in [DECISIONS.md](DECISIONS.md).
+Package layout, graph edges, the sandbox, skip-publish, and the two-repo model are in [DECISIONS.md](DECISIONS.md).
