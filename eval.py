@@ -699,6 +699,11 @@ def _execute_stores_branch_ok() -> bool:
                 os.environ["TARGET_DIR"] = previous
 
 
+def _merge_endpoint(path: str) -> bool:
+    segments = [part for part in path.split("?", 1)[0].split("/") if part]
+    return "merge" in segments or "merges" in segments
+
+
 def _publish_same_branch_contents_ok() -> bool:
     calls: list[tuple[str, str]] = []
 
@@ -741,6 +746,7 @@ def _publish_same_branch_contents_ok() -> bool:
             "/repos/owner/name/pulls",
         ]
         and puts == ["/repos/owner/name/contents/" + snippet_path(branch)]
+        and not any(_merge_endpoint(path) for _, path in calls)
     )
 
 
@@ -802,6 +808,7 @@ def _publish_target_git_ok() -> bool:
                 and show.stdout == source
                 and not puts
                 and posts == ["/repos/owner/name/pulls"]
+                and not any(_merge_endpoint(path) for _, path in calls)
             )
         finally:
             if previous_token is None:
@@ -817,6 +824,63 @@ def _publish_target_git_ok() -> bool:
             else:
                 os.environ["TARGET_DIR"] = previous_target
         return ok
+
+
+def _publish_product_repo_unmerged_ok() -> bool:
+    branch = "agentforge-a26cf00d"
+    previous_token = os.environ.get("GITHUB_TOKEN")
+    previous_repo = os.environ.get("GITHUB_REPOSITORY")
+    previous_target = os.environ.get("TARGET_DIR")
+    os.environ["GITHUB_TOKEN"] = "test-token"
+    os.environ.pop("TARGET_DIR", None)
+
+    def opened(repository: str) -> bool:
+        calls: list[tuple[str, str]] = []
+        stub_url = "https://github.com/" + repository + "/pull/41"
+
+        def stub_request(
+            token: str, method: str, path: str, payload: dict | None = None
+        ) -> dict:
+            calls.append((method, path))
+            if method == "GET" and path == "/repos/" + repository:
+                return {"default_branch": "main"}
+            if method == "GET" and path.endswith("/git/ref/heads/main"):
+                return {"object": {"sha": "abc"}}
+            if method == "POST" and path.endswith("/pulls"):
+                return {"html_url": stub_url}
+            return {}
+
+        os.environ["GITHUB_REPOSITORY"] = repository
+        with patch.object(github_module, "_request", stub_request):
+            url = open_pull_request("demo", "print(1)\n", "1\n", branch)
+        pulls = [
+            path
+            for method, path in calls
+            if method == "POST" and path.endswith("/pulls")
+        ]
+        return (
+            url == stub_url
+            and pulls == ["/repos/" + repository + "/pulls"]
+            and not any(_merge_endpoint(path) for _, path in calls)
+        )
+
+    try:
+        return opened("mirelesDavid/agent-orchestration") and opened(
+            "mirelesdavid/agent-orchestration"
+        )
+    finally:
+        if previous_token is None:
+            os.environ.pop("GITHUB_TOKEN", None)
+        else:
+            os.environ["GITHUB_TOKEN"] = previous_token
+        if previous_repo is None:
+            os.environ.pop("GITHUB_REPOSITORY", None)
+        else:
+            os.environ["GITHUB_REPOSITORY"] = previous_repo
+        if previous_target is None:
+            os.environ.pop("TARGET_DIR", None)
+        else:
+            os.environ["TARGET_DIR"] = previous_target
 
 
 def _test_command_cases() -> list[tuple[str, bool]]:
@@ -954,6 +1018,12 @@ def main() -> int:
     results.append(("publish from a TARGET_DIR git checkout", git_ok))
     print(
         ("pass: " if git_ok else "fail: ") + "publish from a TARGET_DIR git checkout"
+    )
+    product_ok = _publish_product_repo_unmerged_ok()
+    results.append(("open an unmerged pull request for this repository", product_ok))
+    print(
+        ("pass: " if product_ok else "fail: ")
+        + "open an unmerged pull request for this repository"
     )
     failed = len([ok for _, ok in results if not ok])
     print(f"{len(results) - failed}/{len(results)} passed")

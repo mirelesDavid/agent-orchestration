@@ -1,6 +1,6 @@
 # agentforge
 
-Agentforge is a LangGraph graph of `planner`, `coder`, `reviewer`, `gate`, `execute`, and `publish` on `claude-haiku-5-5`. The graph pauses at a human `gate`. A `python -I` sandbox runs the snippet. The graph allows one repair. Each run uses a unique `generated/<branch>.py` path. When `TARGET_DIR` is set, the sandbox writes and runs that file in that directory. Pull requests run `eval.py` through `.github/workflows/eval.yml`. Publish is skipped when `GITHUB_TOKEN` or `GITHUB_REPOSITORY` is missing.
+Agentforge is a LangGraph graph of `planner`, `coder`, `reviewer`, `gate`, `execute`, and `publish` on `claude-haiku-5-5`. The graph pauses at a human `gate`. A `python -I` sandbox runs the snippet. The graph allows one repair. Each run uses a unique `generated/<branch>.py` path. When `TARGET_DIR` is set, the sandbox writes and runs that file in that directory. Pull requests run `eval.py` through `.github/workflows/eval.yml`. Publish is skipped when `GITHUB_TOKEN` or `GITHUB_REPOSITORY` is missing. `agentforge-*` pull requests stay unmerged.
 
 ## Install
 
@@ -19,7 +19,7 @@ python -m venv .venv
 - `TASK` replaces `add a hello function`.
 - `APPROVAL` is `approve` or `reject`. At a terminal, `main.py` asks. Any other answer is stored as `reject`.
 - `TARGET_DIR` writes `generated/<branch>.py` and uses that working directory. Leave `TARGET_DIR` empty to use a temporary directory.
-- `GITHUB_REPOSITORY` is `owner/name`. Missing `GITHUB_TOKEN` or `GITHUB_REPOSITORY` skips publish.
+- `GITHUB_REPOSITORY` is `owner/name`. Missing `GITHUB_TOKEN` or `GITHUB_REPOSITORY` skips publish. When `GITHUB_REPOSITORY` is `mirelesDavid/agent-orchestration`, publish still opens an `agentforge-*` pull request and does not merge it.
 
 ## Run main.py
 
