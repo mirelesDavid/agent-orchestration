@@ -27,8 +27,49 @@ ENV_KEYS = ("TARGET_DIR", "TEST_COMMAND")
 app = FastAPI()
 graph = None
 current = {"error": ""}
-thread_env: dict[str, dict[str, str]] = {}
 _env_lock = threading.Lock()
+_RUN_ENV_SQL = (
+    "CREATE TABLE IF NOT EXISTS run_env ("
+    "thread_id TEXT PRIMARY KEY, "
+    "target_dir TEXT NOT NULL, "
+    "test_command TEXT NOT NULL)"
+)
+
+
+def checkpointer_conn(compiled):
+    saver = getattr(compiled, "checkpointer", None)
+    return getattr(saver, "conn", None)
+
+
+def save_run_env(compiled, thread_id: str, overlay: dict[str, str]) -> None:
+    conn = checkpointer_conn(compiled)
+    if conn is None:
+        return
+    conn.execute(_RUN_ENV_SQL)
+    conn.execute(
+        "INSERT OR REPLACE INTO run_env(thread_id, target_dir, test_command) "
+        "VALUES (?, ?, ?)",
+        (
+            thread_id,
+            overlay.get("TARGET_DIR") or "",
+            overlay.get("TEST_COMMAND") or "",
+        ),
+    )
+    conn.commit()
+
+
+def load_run_env(compiled, thread_id: str) -> dict[str, str]:
+    conn = checkpointer_conn(compiled)
+    if conn is None:
+        return {}
+    conn.execute(_RUN_ENV_SQL)
+    row = conn.execute(
+        "SELECT target_dir, test_command FROM run_env WHERE thread_id = ?",
+        (thread_id,),
+    ).fetchone()
+    if row is None:
+        return {}
+    return {"TARGET_DIR": row[0], "TEST_COMMAND": row[1]}
 
 
 def invoke_with_env(compiled, payload, config: dict, overlay: dict[str, str]):
@@ -201,8 +242,11 @@ def start(
 ):
     current["error"] = ""
     thread_id = uuid.uuid4().hex[:8]
-    overlay = {"TARGET_DIR": TARGET_DIR, "TEST_COMMAND": TEST_COMMAND}
-    thread_env[thread_id] = overlay
+    overlay = {
+        "TARGET_DIR": TARGET_DIR.strip(),
+        "TEST_COMMAND": TEST_COMMAND.strip(),
+    }
+    save_run_env(get_graph(), thread_id, overlay)
     try:
         invoke_with_env(
             get_graph(),
@@ -230,7 +274,7 @@ def decide(thread_id: str, decision: str = Form()) -> str:
             get_graph(),
             Command(resume=decision),
             {"configurable": {"thread_id": thread_id}},
-            thread_env.get(thread_id, {}),
+            load_run_env(get_graph(), thread_id),
         )
     except Exception as error:
         current["error"] = str(error)
