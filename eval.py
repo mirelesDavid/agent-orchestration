@@ -1024,6 +1024,7 @@ def _publish_product_repo_target_git_ok() -> bool:
 def _test_command_cases() -> list[tuple[str, bool]]:
     previous_command = os.environ.get("TEST_COMMAND")
     previous_target = os.environ.get("TARGET_DIR")
+    previous_key = os.environ.get("ANTHROPIC_API_KEY")
     code = "print('Hello, World!')\n"
     exit_1_if_snippet = (
         "import os, sys; sys.exit(1 if os.path.isfile('snippet.py') else 0)"
@@ -1033,6 +1034,9 @@ def _test_command_cases() -> list[tuple[str, bool]]:
     )
     exit_1_if_generated = (
         "import os, sys; sys.exit(1 if os.path.isdir('generated') else 0)"
+    )
+    exit_1_if_key = (
+        "import os, sys; sys.exit(1 if os.environ.get('ANTHROPIC_API_KEY') else 0)"
     )
     os.environ.pop("TARGET_DIR", None)
     try:
@@ -1059,6 +1063,15 @@ def _test_command_cases() -> list[tuple[str, bool]]:
                 and targeted["stdout"] == "Hello, World!\n"
                 and targeted["stderr"].startswith("TEST_COMMAND exited")
             )
+        os.environ.pop("TARGET_DIR", None)
+        os.environ["ANTHROPIC_API_KEY"] = "should-not-leak"
+        os.environ["TEST_COMMAND"] = _python_command(exit_1_if_key)
+        stripped, _ = _probe(code, code)
+        key_ok = (
+            stripped["pr_url"] == "reached"
+            and stripped["stdout"] == "Hello, World!\n"
+            and stripped["stderr"] == ""
+        )
     finally:
         if previous_command is None:
             os.environ.pop("TEST_COMMAND", None)
@@ -1068,10 +1081,15 @@ def _test_command_cases() -> list[tuple[str, bool]]:
             os.environ.pop("TARGET_DIR", None)
         else:
             os.environ["TARGET_DIR"] = previous_target
+        if previous_key is None:
+            os.environ.pop("ANTHROPIC_API_KEY", None)
+        else:
+            os.environ["ANTHROPIC_API_KEY"] = previous_key
     return [
         ("skip publish when TEST_COMMAND exits 1", fail_ok),
         ("publish when TEST_COMMAND exits 0", pass_ok),
         ("skip publish when TEST_COMMAND exits 1 in TARGET_DIR", target_ok),
+        ("keep ANTHROPIC_API_KEY out of TEST_COMMAND", key_ok),
     ]
 
 

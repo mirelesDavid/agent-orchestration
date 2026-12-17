@@ -61,11 +61,14 @@ def _run_file(path: str, cwd: str) -> tuple[str, str]:
 
 
 def _test_failure(command: str, cwd: str) -> str:
+    env = os.environ.copy()
+    env.pop("ANTHROPIC_API_KEY", None)
     try:
         completed = subprocess.run(
             command,
             cwd=cwd,
             shell=True,
+            env=env,
             capture_output=True,
             text=True,
             timeout=_TIMEOUT_SECONDS,
