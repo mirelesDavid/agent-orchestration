@@ -385,6 +385,95 @@ def _dashboard_target_dir_form_ok() -> bool:
         )
 
 
+def _dashboard_overlay_survives_restart_ok() -> bool:
+    def planner(state: GraphState) -> dict[str, str]:
+        return {"plan": "plan"}
+
+    def coder(state: GraphState) -> dict[str, str]:
+        return {"code": "print('from-restart-overlay')\n"}
+
+    def reviewer(state: GraphState) -> dict[str, str]:
+        return {"review": "accept"}
+
+    def publish(state: GraphState) -> dict[str, str]:
+        return {"pr_url": ""}
+
+    builder = StateGraph(GraphState)
+    builder.add_node("planner", planner)
+    builder.add_node("coder", coder)
+    builder.add_node("reviewer", reviewer)
+    builder.add_node("gate", gate)
+    builder.add_node("execute", execute)
+    builder.add_node("publish", publish)
+    builder.add_edge(START, "planner")
+    builder.add_edge("planner", "coder")
+    builder.add_edge("coder", "reviewer")
+    builder.add_edge("reviewer", "gate")
+    builder.add_conditional_edges("gate", after_gate, {"execute": "execute", END: END})
+    builder.add_conditional_edges(
+        "execute", after_execute, {"coder": "coder", "publish": "publish"}
+    )
+    builder.add_edge("publish", END)
+    previous_target = os.environ.get("TARGET_DIR")
+    previous_graph = web.graph
+    with tempfile.TemporaryDirectory() as directory:
+        leaked = os.path.join(directory, "leaked")
+        work = os.path.join(directory, "work")
+        os.makedirs(leaked)
+        os.makedirs(work)
+        sqlite_path = os.path.join(directory, "checkpoints.sqlite")
+        connection = sqlite3.connect(sqlite_path, check_same_thread=False)
+        stub = builder.compile(checkpointer=SqliteSaver(connection))
+        os.environ["TARGET_DIR"] = leaked
+        web.graph = stub
+        try:
+            client = TestClient(web.app)
+            started = client.post(
+                "/start",
+                data={"task": "print after restart", "TARGET_DIR": work},
+            )
+            if os.environ.get("TARGET_DIR") != leaked:
+                return False
+            thread_id = started.url.path.rstrip("/").rsplit("/", 1)[-1]
+            connection.close()
+            restarted = sqlite3.connect(sqlite_path, check_same_thread=False)
+            stub = builder.compile(checkpointer=SqliteSaver(restarted))
+            web.graph = stub
+            decided = client.post(
+                "/run/" + thread_id + "/decide",
+                data={"decision": "approve"},
+            )
+            if os.environ.get("TARGET_DIR") != leaked:
+                return False
+            body = decided.text
+        finally:
+            web.graph = previous_graph
+            if previous_target is None:
+                os.environ.pop("TARGET_DIR", None)
+            else:
+                os.environ["TARGET_DIR"] = previous_target
+        generated = os.path.join(work, "generated")
+        if not os.path.isdir(generated):
+            return False
+        names = [
+            name
+            for name in os.listdir(generated)
+            if name.startswith("agentforge-") and name.endswith(".py")
+        ]
+        if len(names) != 1:
+            return False
+        branch = names[0][:-3]
+        path = snippet_path(branch)
+        with open(os.path.join(work, path), encoding="utf-8") as handle:
+            written = handle.read()
+        return (
+            "<dt>branch</dt>" in body
+            and branch in body
+            and written == "print('from-restart-overlay')"
+            and not os.path.isdir(os.path.join(leaked, "generated"))
+        )
+
+
 def _approve_until_settled(client: TestClient, thread_id: str, command: str) -> str:
     body = ""
     for _ in range(4):
@@ -995,6 +1084,12 @@ def main() -> int:
     results.append(("post TARGET_DIR from the dashboard", form_ok))
     print(
         ("pass: " if form_ok else "fail: ") + "post TARGET_DIR from the dashboard"
+    )
+    restart_ok = _dashboard_overlay_survives_restart_ok()
+    results.append(("reuse dashboard overlays after a restart", restart_ok))
+    print(
+        ("pass: " if restart_ok else "fail: ")
+        + "reuse dashboard overlays after a restart"
     )
     command_form_ok = _dashboard_test_command_form_ok()
     results.append(("post TEST_COMMAND from the dashboard", command_form_ok))
