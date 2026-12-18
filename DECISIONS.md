@@ -34,7 +34,7 @@ Set `APPROVAL` to one of those two words to answer without a prompt. At a termin
 
 ### Git push and pull request API
 
-When `TARGET_DIR` is a git checkout with an `origin` remote and `branch` is set, `open_pull_request` pushes with `git` under `TARGET_DIR`, then calls `POST /repos/{owner}/{repo}/pulls` using `GITHUB_REPOSITORY`. The push uses whatever `origin` resolves to in that checkout. The API uses `owner` and `name` from `GITHUB_REPOSITORY`. The code does not verify that those refer to the same repository. Consumer workflow must set `GITHUB_REPOSITORY=owner/consumer-repo` and `TARGET_DIR` to a clone of that same repository.
+When `TARGET_DIR` is a git checkout with an `origin` remote and `branch` is set, `open_pull_request` parses `origin` as a `github.com` HTTPS or SSH URL to `owner/name`, compares it to `GITHUB_REPOSITORY` case-insensitively, and raises `RuntimeError` with both slugs when they differ, before any `git push`. The push uses whatever `origin` resolves to in that checkout. The API uses `owner` and `name` from `GITHUB_REPOSITORY`. Consumer workflow must set `GITHUB_REPOSITORY=owner/consumer-repo` and `TARGET_DIR` to a clone whose `origin` URL names that same repository.
 
 ### Process-wide vs per-thread environment
 

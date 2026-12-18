@@ -68,6 +68,54 @@ def _git_origin(target: str) -> bool:
     return completed.returncode == 0 and bool(completed.stdout.strip())
 
 
+def _parse_github_repository_url(url: str) -> str:
+    cleaned = url.strip()
+    if cleaned.endswith(".git"):
+        cleaned = cleaned[:-4]
+    if cleaned.startswith("git@github.com:"):
+        slug = cleaned[len("git@github.com:") :]
+        return slug if slug.count("/") == 1 else ""
+    for prefix in (
+        "https://github.com/",
+        "http://github.com/",
+        "ssh://git@github.com/",
+    ):
+        if cleaned.startswith(prefix):
+            slug = cleaned[len(prefix) :]
+            return slug if slug.count("/") == 1 else ""
+    return ""
+
+
+def _origin_slug(target: str) -> str:
+    completed = subprocess.run(
+        ["git", "-C", target, "remote", "get-url", "origin"],
+        capture_output=True,
+        text=True,
+    )
+    if completed.returncode != 0:
+        return ""
+    return _parse_github_repository_url(completed.stdout)
+
+
+def _ensure_origin_matches_repository(target: str, repository: str) -> None:
+    origin = _origin_slug(target)
+    if not origin:
+        raise RuntimeError(
+            "TARGET_DIR origin must be a github.com HTTPS or SSH URL "
+            "that matches GITHUB_REPOSITORY ("
+            + repository
+            + "); could not parse owner/name from origin"
+        )
+    if origin.lower() != repository.lower():
+        raise RuntimeError(
+            "TARGET_DIR origin ("
+            + origin
+            + ") does not match GITHUB_REPOSITORY ("
+            + repository
+            + ")"
+        )
+
+
 def _git_base(target: str) -> str:
     for ref in ("origin/HEAD", "origin/main"):
         completed = subprocess.run(
@@ -124,6 +172,7 @@ def open_pull_request(task: str, source: str, stdout: str, branch: str = "") -> 
         path = os.path.join(target, rel)
         if not os.path.isfile(path):
             raise RuntimeError("snippet missing at " + path)
+        _ensure_origin_matches_repository(target, repository)
         _git_publish(target, branch, task, rel)
         repo = _request(token, "GET", prefix)
         default_branch = repo["default_branch"]
