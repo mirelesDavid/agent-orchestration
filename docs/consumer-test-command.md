@@ -1,6 +1,6 @@
 # Consumer `TEST_COMMAND`
 
-Use this after [consumer-checkout-setup.md](consumer-checkout-setup.md). Overview of forge vs consumer is in [consumer-workflow.md](consumer-workflow.md). Sandbox and publish rules are in [DECISIONS.md](../DECISIONS.md).
+Use this after [consumer-checkout-setup.md](consumer-checkout-setup.md). Overview of forge vs consumer is in [consumer-workflow.md](consumer-workflow.md). End-to-end `main.py` and dashboard steps are in [consumer-entrypoints.md](consumer-entrypoints.md). Sandbox and publish rules are in [DECISIONS.md](../DECISIONS.md).
 
 `TEST_COMMAND` is an optional shell command agentforge runs **after** the snippet, with **current working directory** set to `TARGET_DIR`. When `TARGET_DIR` is set, `execute` has already written the snippet to `generated/<branch>.py`, where `<branch>` is `agentforge-` plus eight lowercase hex characters (for example `agentforge-a1b2c3d4`). The same run reuses that branch name and overwrites the same file on a second `execute`.
 

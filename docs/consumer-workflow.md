@@ -21,7 +21,7 @@ Git publish uses two paths that must name the **same** GitHub repository.
 
 Set `GITHUB_REPOSITORY=owner/consumer-repo` and set `TARGET_DIR` to a clone whose `origin` points at that same `owner/consumer-repo`. A mismatch is a footgun. Git can push to one repository while the API opens a pull request on another, or publish can fail in confusing ways. There is no automatic check that `origin` matches `GITHUB_REPOSITORY`.
 
-Step-by-step setup for a fresh consumer repository (clone, `.gitignore`, `origin`, token scopes, absolute `TARGET_DIR`, verification) is in [consumer-checkout-setup.md](consumer-checkout-setup.md).
+Step-by-step setup for a fresh consumer repository (clone, `.gitignore`, `origin`, token scopes, absolute `TARGET_DIR`, verification) is in [consumer-checkout-setup.md](consumer-checkout-setup.md). Numbered end-to-end flows for `main.py` and `web.py` are in [consumer-entrypoints.md](consumer-entrypoints.md).
 
 ### Environment scope
 
