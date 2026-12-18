@@ -841,17 +841,18 @@ def _publish_same_branch_contents_ok() -> bool:
     )
 
 
-def _publish_target_git_ok() -> bool:
+def _publish_consumer_repo_target_git_ok() -> bool:
+    repository = "acme/widget"
     calls: list[tuple[str, str]] = []
 
     def stub_request(token: str, method: str, path: str, payload: dict | None = None) -> dict:
         calls.append((method, path))
-        if method == "GET" and path == "/repos/owner/name":
+        if method == "GET" and path == "/repos/" + repository:
             return {"default_branch": "main"}
         if method == "POST" and path.endswith("/pulls"):
             payload = payload or {}
             return {
-                "html_url": "https://github.com/owner/name/pull/9",
+                "html_url": "https://github.com/" + repository + "/pull/9",
                 "head": {"ref": payload.get("head", "")},
             }
         return {}
@@ -867,7 +868,7 @@ def _publish_target_git_ok() -> bool:
         os.makedirs(target)
         os.makedirs(bare, exist_ok=True)
         _run_git("git", "init", "--bare", "-b", "main", cwd=bare)
-        _init_target_repo(target, bare)
+        _init_target_repo(target, bare, repository)
         with open(os.path.join(target, ".gitignore"), "w", encoding="utf-8") as handle:
             handle.write("generated/\n")
         rel = snippet_path(branch)
@@ -876,7 +877,7 @@ def _publish_target_git_ok() -> bool:
             handle.write(source)
         os.environ["TARGET_DIR"] = target
         os.environ["GITHUB_TOKEN"] = "test-token"
-        os.environ["GITHUB_REPOSITORY"] = "owner/name"
+        os.environ["GITHUB_REPOSITORY"] = repository
         try:
             with patch.object(github_module, "_request", stub_request):
                 url = open_pull_request("git task", source, "from-git-target\n", branch)
@@ -893,12 +894,12 @@ def _publish_target_git_ok() -> bool:
             puts = [path for method, path in calls if method == "PUT"]
             posts = [path for method, path in calls if method == "POST"]
             ok = (
-                url == "https://github.com/owner/name/pull/9"
+                url == "https://github.com/" + repository + "/pull/9"
                 and branch in listed.stdout
                 and show.returncode == 0
                 and show.stdout == source
                 and not puts
-                and posts == ["/repos/owner/name/pulls"]
+                and posts == ["/repos/" + repository + "/pulls"]
                 and not any(_merge_endpoint(path) for _, path in calls)
             )
         finally:
@@ -1293,10 +1294,16 @@ def main() -> int:
         ("pass: " if contents_ok else "fail: ")
         + "publish through contents with the stored branch"
     )
-    git_ok = _publish_target_git_ok()
-    results.append(("publish from a TARGET_DIR git checkout", git_ok))
+    consumer_git_ok = _publish_consumer_repo_target_git_ok()
+    results.append(
+        (
+            "publish to a consumer repo from TARGET_DIR git checkout",
+            consumer_git_ok,
+        )
+    )
     print(
-        ("pass: " if git_ok else "fail: ") + "publish from a TARGET_DIR git checkout"
+        ("pass: " if consumer_git_ok else "fail: ")
+        + "publish to a consumer repo from TARGET_DIR git checkout"
     )
     product_ok = _publish_product_repo_unmerged_ok()
     results.append(
