@@ -52,8 +52,10 @@ You should see `origin` fetch and push URLs for `you/my-consumer` (your owner an
 
 On the machine where you run agentforge (forge clone), set:
 
-- `GITHUB_REPOSITORY` to the consumer `owner/name` (for example `you/my-consumer`).
+- `GITHUB_REPOSITORY` to the consumer `owner/name` (for example `you/my-consumer`). This must be the same repository as the `origin` remote in the clone you use for `TARGET_DIR` (see [consumer-workflow.md](consumer-workflow.md)).
 - `GITHUB_TOKEN` to a credential Git can use for `git push` to `origin` and that can call the GitHub REST API for pull requests.
+
+`GITHUB_REPOSITORY` and `GITHUB_TOKEN` apply to the whole agentforge process. The dashboard can set a different `TARGET_DIR` per run, but every publish in that process shares one `GITHUB_REPOSITORY`.
 
 **Classic personal access token.** Scope `repo` (full control of private repositories) covers push and pull request creation for a private consumer. For a public consumer, `public_repo` is enough for public repositories.
 
@@ -79,7 +81,7 @@ export TARGET_DIR=/home/you/code/my-consumer
 export GITHUB_REPOSITORY=you/my-consumer
 ```
 
-Set the same values in the forge `.env` or in the `web.py` home form for a single run. The dashboard stores per-run overrides in the checkpointer sqlite.
+Put `GITHUB_REPOSITORY` and `GITHUB_TOKEN` in the forge shell or `.env`. Put `TARGET_DIR` there, in `.env`, or in the `web.py` home form for a single run. The dashboard stores per-run `TARGET_DIR` and `TEST_COMMAND` in the checkpointer sqlite, not `GITHUB_REPOSITORY` or `GITHUB_TOKEN`.
 
 ## 5. Verify before the first run
 

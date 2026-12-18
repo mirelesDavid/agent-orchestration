@@ -12,7 +12,24 @@ The consumer is a separate git clone. Set `TARGET_DIR` to that path. `execute` w
 
 Set `GITHUB_REPOSITORY` to the consumer `owner/name`. That is the GitHub repository the pull request API uses.
 
+### Match `GITHUB_REPOSITORY` to `TARGET_DIR`
+
+Git publish uses two paths that must name the **same** GitHub repository.
+
+- `TARGET_DIR` is a local clone with an `origin` remote. `publish` runs `git push` to that remote for the `agentforge-*` branch.
+- `GITHUB_REPOSITORY` is `owner/name` for `POST /repos/{owner}/{repo}/pulls`.
+
+Set `GITHUB_REPOSITORY=owner/consumer-repo` and set `TARGET_DIR` to a clone whose `origin` points at that same `owner/consumer-repo`. A mismatch is a footgun. Git can push to one repository while the API opens a pull request on another, or publish can fail in confusing ways. There is no automatic check that `origin` matches `GITHUB_REPOSITORY`.
+
 Step-by-step setup for a fresh consumer repository (clone, `.gitignore`, `origin`, token scopes, absolute `TARGET_DIR`, verification) is in [consumer-checkout-setup.md](consumer-checkout-setup.md).
+
+### Environment scope
+
+`GITHUB_REPOSITORY` and `GITHUB_TOKEN` are **process-wide**. They come from the shell environment or from `.env` in the forge clone when the process starts. The dashboard does not store per-thread overrides for them.
+
+`TARGET_DIR` and `TEST_COMMAND` are **per dashboard thread**. The home form sets them for that run. Values are stored in the checkpointer sqlite and reused on approve. They temporarily overlay `os.environ` only during graph invocations on that thread.
+
+Today you cannot run two concurrent dashboard threads that publish to two different GitHub repositories. Each thread can point at a different consumer checkout, but every publish call shares the same `GITHUB_REPOSITORY` for that process. To target another consumer repo, restart the dashboard with different `GITHUB_REPOSITORY` and `GITHUB_TOKEN`, or run one consumer at a time.
 
 Leave `TARGET_DIR` empty to run in a temporary directory. When `GITHUB_REPOSITORY` is `mirelesDavid/agent-orchestration` and `TARGET_DIR` is empty, publish skips so this repository does not get `generated/<branch>.py`.
 
