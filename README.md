@@ -10,7 +10,7 @@ The forge is `mirelesDavid/agent-orchestration`. It holds the graph, dashboard, 
 
 The consumer is a separate clone. Set `TARGET_DIR` to that path and set `GITHUB_REPOSITORY` to that clone’s `owner/name`. Git push uses `TARGET_DIR`’s `origin`; the pull request API uses `GITHUB_REPOSITORY`; both must name the same repository. A mismatch raises before push. The sandbox writes `generated/<branch>.py` there. `TEST_COMMAND` runs there. Publish opens an `agentforge-*` pull request on that origin. Those pull requests stay unmerged. `GITHUB_REPOSITORY` and `GITHUB_TOKEN` are process-wide; the dashboard can set `TARGET_DIR` per thread but not two different GitHub repos at once.
 
-The two-repo workflow is in [docs/consumer-workflow.md](docs/consumer-workflow.md). Consumer checkout setup is in [docs/consumer-checkout-setup.md](docs/consumer-checkout-setup.md). Skip-publish and git publish details are in [DECISIONS.md](DECISIONS.md).
+The two-repo workflow is in [docs/consumer-workflow.md](docs/consumer-workflow.md). Consumer checkout setup is in [docs/consumer-checkout-setup.md](docs/consumer-checkout-setup.md). Sample `TEST_COMMAND` values for the consumer checkout are in [docs/consumer-test-command.md](docs/consumer-test-command.md). Skip-publish and git publish details are in [DECISIONS.md](DECISIONS.md).
 
 ## Install
 

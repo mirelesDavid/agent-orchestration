@@ -102,4 +102,10 @@ test -d "$TARGET_DIR/.git" && echo "TARGET_DIR is a git checkout"
 
 After a successful run with publish enabled, the consumer still keeps `generated/` gitignored locally. The snippet appears on the `agentforge-*` branch and in the opened pull request, not as a commit on your default branch until you merge (framework policy keeps those pull requests unmerged during development).
 
+## 6. Optional `TEST_COMMAND`
+
+To gate publish on a consumer-side check, set `TEST_COMMAND` for the run. It runs in `TARGET_DIR` after the snippet. Non-zero exit appends to `stderr` and skips publish until stderr is empty.
+
+Copy-ready examples (minimal `python -I` on `generated/agentforge-*.py`, optional `pytest`), dashboard form values, and `main.py` exports are in [consumer-test-command.md](consumer-test-command.md).
+
 Further behavior is in [DECISIONS.md](../DECISIONS.md) and [consumer-workflow.md](consumer-workflow.md).
