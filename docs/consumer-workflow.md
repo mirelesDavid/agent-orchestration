@@ -8,7 +8,7 @@ The forge is [mirelesDavid/agent-orchestration](https://github.com/mirelesDavid/
 
 ## Consumer
 
-The consumer is a separate git clone. Set `TARGET_DIR` to that path. `execute` writes `generated/<branch>.py` there and uses that directory as the working directory. `TEST_COMMAND` runs there after the snippet. When the checkout has an `origin` remote, `publish` commits only that file, pushes the `agentforge-*` branch, and opens a pull request on the consumer. It does not write snippet files into the forge with the contents API.
+The consumer is a separate git clone. Set `TARGET_DIR` to that path. `execute` writes `generated/<branch>.py` there and uses that directory as the working directory. `TEST_COMMAND` runs there after the snippet. A non-zero `TEST_COMMAND` exit fills `stderr` and skips publish. Example commands and dashboard or `main.py` setup are in [consumer-test-command.md](consumer-test-command.md). When the checkout has an `origin` remote, `publish` commits only that file, pushes the `agentforge-*` branch, and opens a pull request on the consumer. It does not write snippet files into the forge with the contents API.
 
 Set `GITHUB_REPOSITORY` to the consumer `owner/name`. That is the GitHub repository the pull request API uses.
 
