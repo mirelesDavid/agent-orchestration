@@ -8,6 +8,8 @@ Use this recipe once per consumer repository. The forge stays [mirelesDavid/agen
 
 Pick a GitHub repository that is **not** `mirelesDavid/agent-orchestration`. An empty repository is fine.
 
+The recommended template and a local smoke script (bare remote + worktree, no secrets) are in [consumer-sample-target.md](consumer-sample-target.md). Template files are in `samples/agentforge-consumer-sample/`.
+
 Create one on GitHub, or use an existing project repo. Clone it to a fixed location on disk.
 
 **macOS example**

@@ -20,7 +20,7 @@ A failed test can still trigger **one repair** when `attempts` is `1` and stderr
 
 ## Example commands (`my-consumer` layout)
 
-These assume the sample consumer from [consumer-checkout-setup.md](consumer-checkout-setup.md): absolute `TARGET_DIR` pointing at `you/my-consumer`, `generated/` in `.gitignore`, and snippets under `generated/agentforge-*.py`.
+These assume the sample consumer from [consumer-sample-target.md](consumer-sample-target.md) (or [consumer-checkout-setup.md](consumer-checkout-setup.md)): absolute `TARGET_DIR` pointing at your clone or local worktree (for example `/Users/you/agentforge-consumer-local/worktree` after `scripts/init-consumer-target.sh`), `generated/` in `.gitignore`, and snippets under `generated/agentforge-*.py`.
 
 ### Minimal: run the new snippet with `python -I`
 
