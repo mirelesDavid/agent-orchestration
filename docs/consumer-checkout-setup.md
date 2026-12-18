@@ -1,6 +1,6 @@
 # Consumer checkout setup
 
-Use this recipe once per consumer repository. The forge stays [mirelesDavid/agent-orchestration](https://github.com/mirelesDavid/agent-orchestration). The consumer is any other GitHub repository whose clone you point `TARGET_DIR` at. Overview is in [consumer-workflow.md](consumer-workflow.md).
+Use this recipe once per consumer repository. The forge stays [mirelesDavid/agent-orchestration](https://github.com/mirelesDavid/agent-orchestration). The consumer is any other GitHub repository whose clone you point `TARGET_DIR` at. Overview is in [consumer-workflow.md](consumer-workflow.md). After setup, follow [consumer-entrypoints.md](consumer-entrypoints.md) for `main.py` or the dashboard.
 
 **Warning.** Do not set `TARGET_DIR` to your agent-orchestration clone for real tasks. Publish would push `agentforge-*` branches and open pull requests against the framework repository. Use a separate consumer checkout. Point `TARGET_DIR` at the framework clone only when you are deliberately exercising that path in tests.
 
