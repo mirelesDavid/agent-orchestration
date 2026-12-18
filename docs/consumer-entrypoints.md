@@ -1,6 +1,6 @@
 # Consumer entrypoints (`main.py` and dashboard)
 
-Use this after [consumer-checkout-setup.md](consumer-checkout-setup.md). Forge vs consumer overview is in [consumer-workflow.md](consumer-workflow.md). Copy-ready `TEST_COMMAND` strings are in [consumer-test-command.md](consumer-test-command.md).
+Use this after [consumer-checkout-setup.md](consumer-checkout-setup.md). Forge vs consumer overview is in [consumer-workflow.md](consumer-workflow.md). Copy-ready `TEST_COMMAND` strings are in [consumer-test-command.md](consumer-test-command.md). After a full run, verify success with [consumer-smoke.md](consumer-smoke.md).
 
 Both entrypoints run the same LangGraph graph. They differ in how you set `TASK`, `APPROVAL`, `TARGET_DIR`, and optional `TEST_COMMAND`, and in where approval happens.
 
