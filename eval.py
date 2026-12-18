@@ -709,7 +709,7 @@ def _run_git(*args: str, cwd: str) -> None:
         raise RuntimeError((completed.stderr or completed.stdout or "").strip())
 
 
-def _init_target_repo(directory: str, bare: str) -> None:
+def _init_target_repo(directory: str, bare: str, repository: str = "owner/name") -> None:
     _run_git("git", "init", "-b", "main", cwd=directory)
     _run_git(
         "git",
@@ -723,7 +723,9 @@ def _init_target_repo(directory: str, bare: str) -> None:
         "init",
         cwd=directory,
     )
-    _run_git("git", "remote", "add", "origin", bare, cwd=directory)
+    github_url = "https://github.com/" + repository + ".git"
+    _run_git("git", "remote", "add", "origin", github_url, cwd=directory)
+    _run_git("git", "remote", "set-url", "--push", "origin", bare, cwd=directory)
 
 
 def _execute_stores_branch_ok() -> bool:
@@ -982,7 +984,7 @@ def _publish_product_repo_target_git_ok() -> bool:
         os.makedirs(target)
         os.makedirs(bare, exist_ok=True)
         _run_git("git", "init", "--bare", "-b", "main", cwd=bare)
-        _init_target_repo(target, bare)
+        _init_target_repo(target, bare, repository)
         with open(os.path.join(target, ".gitignore"), "w", encoding="utf-8") as handle:
             handle.write("generated/\n")
         rel = snippet_path(branch)
@@ -1005,6 +1007,121 @@ def _publish_product_repo_target_git_ok() -> bool:
                 and posts == ["/repos/" + repository + "/pulls"]
                 and not any(_merge_endpoint(path) for _, path in calls)
             )
+        finally:
+            if previous_token is None:
+                os.environ.pop("GITHUB_TOKEN", None)
+            else:
+                os.environ["GITHUB_TOKEN"] = previous_token
+            if previous_repo is None:
+                os.environ.pop("GITHUB_REPOSITORY", None)
+            else:
+                os.environ["GITHUB_REPOSITORY"] = previous_repo
+            if previous_target is None:
+                os.environ.pop("TARGET_DIR", None)
+            else:
+                os.environ["TARGET_DIR"] = previous_target
+        return ok
+
+
+def _publish_origin_match_ok() -> bool:
+    calls: list[tuple[str, str]] = []
+
+    def stub_request(token: str, method: str, path: str, payload: dict | None = None) -> dict:
+        calls.append((method, path))
+        if method == "GET" and path == "/repos/owner/name":
+            return {"default_branch": "main"}
+        if method == "POST" and path.endswith("/pulls"):
+            return {"html_url": "https://github.com/owner/name/pull/2"}
+        return {}
+
+    branch = "agentforge-cafebabe"
+    source = "print('origin-match')\n"
+    previous_token = os.environ.get("GITHUB_TOKEN")
+    previous_repo = os.environ.get("GITHUB_REPOSITORY")
+    previous_target = os.environ.get("TARGET_DIR")
+    with tempfile.TemporaryDirectory() as workspace:
+        bare = os.path.join(workspace, "remote.git")
+        target = os.path.join(workspace, "work")
+        os.makedirs(target)
+        os.makedirs(bare, exist_ok=True)
+        _run_git("git", "init", "--bare", "-b", "main", cwd=bare)
+        _init_target_repo(target, bare, "Owner/Name")
+        rel = snippet_path(branch)
+        os.makedirs(os.path.join(target, "generated"), exist_ok=True)
+        with open(os.path.join(target, rel), "w", encoding="utf-8") as handle:
+            handle.write(source)
+        os.environ["TARGET_DIR"] = target
+        os.environ["GITHUB_TOKEN"] = "test-token"
+        os.environ["GITHUB_REPOSITORY"] = "owner/name"
+        try:
+            with patch.object(github_module, "_request", stub_request):
+                url = open_pull_request(
+                    "origin match", source, "origin-match\n", branch
+                )
+            ok = url == "https://github.com/owner/name/pull/2" and calls == [
+                ("GET", "/repos/owner/name"),
+                ("POST", "/repos/owner/name/pulls"),
+            ]
+        finally:
+            if previous_token is None:
+                os.environ.pop("GITHUB_TOKEN", None)
+            else:
+                os.environ["GITHUB_TOKEN"] = previous_token
+            if previous_repo is None:
+                os.environ.pop("GITHUB_REPOSITORY", None)
+            else:
+                os.environ["GITHUB_REPOSITORY"] = previous_repo
+            if previous_target is None:
+                os.environ.pop("TARGET_DIR", None)
+            else:
+                os.environ["TARGET_DIR"] = previous_target
+        return ok
+
+
+def _publish_origin_mismatch_ok() -> bool:
+    calls: list[tuple[str, str]] = []
+
+    def stub_request(token: str, method: str, path: str, payload: dict | None = None) -> dict:
+        calls.append((method, path))
+        return {}
+
+    branch = "agentforge-badorigin"
+    source = "print('mismatch')\n"
+    previous_token = os.environ.get("GITHUB_TOKEN")
+    previous_repo = os.environ.get("GITHUB_REPOSITORY")
+    previous_target = os.environ.get("TARGET_DIR")
+    with tempfile.TemporaryDirectory() as workspace:
+        bare = os.path.join(workspace, "remote.git")
+        target = os.path.join(workspace, "work")
+        os.makedirs(target)
+        os.makedirs(bare, exist_ok=True)
+        _run_git("git", "init", "--bare", "-b", "main", cwd=bare)
+        _init_target_repo(target, bare, "other/wrong")
+        rel = snippet_path(branch)
+        os.makedirs(os.path.join(target, "generated"), exist_ok=True)
+        with open(os.path.join(target, rel), "w", encoding="utf-8") as handle:
+            handle.write(source)
+        os.environ["TARGET_DIR"] = target
+        os.environ["GITHUB_TOKEN"] = "test-token"
+        os.environ["GITHUB_REPOSITORY"] = "owner/name"
+        ok = False
+        try:
+            with patch.object(github_module, "_request", stub_request):
+                try:
+                    open_pull_request("mismatch", source, "mismatch\n", branch)
+                except RuntimeError as error:
+                    message = str(error)
+                    ok = (
+                        "other/wrong" in message
+                        and "owner/name" in message
+                        and calls == []
+                    )
+            listed = subprocess.run(
+                ["git", "--git-dir", bare, "branch", "--list"],
+                capture_output=True,
+                text=True,
+            )
+            ok = ok and branch not in listed.stdout
         finally:
             if previous_token is None:
                 os.environ.pop("GITHUB_TOKEN", None)
@@ -1196,6 +1313,25 @@ def main() -> int:
     print(
         ("pass: " if product_git_ok else "fail: ")
         + "publish from TARGET_DIR for this repository"
+    )
+    origin_match_ok = _publish_origin_match_ok()
+    results.append(
+        ("publish when TARGET_DIR origin matches GITHUB_REPOSITORY", origin_match_ok)
+    )
+    print(
+        ("pass: " if origin_match_ok else "fail: ")
+        + "publish when TARGET_DIR origin matches GITHUB_REPOSITORY"
+    )
+    origin_mismatch_ok = _publish_origin_mismatch_ok()
+    results.append(
+        (
+            "fail publish when TARGET_DIR origin mismatches GITHUB_REPOSITORY",
+            origin_mismatch_ok,
+        )
+    )
+    print(
+        ("pass: " if origin_mismatch_ok else "fail: ")
+        + "fail publish when TARGET_DIR origin mismatches GITHUB_REPOSITORY"
     )
     failed = len([ok for _, ok in results if not ok])
     print(f"{len(results) - failed}/{len(results)} passed")
