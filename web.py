@@ -146,6 +146,88 @@ def run_rows(compiled) -> list[dict[str, str]]:
     return rows
 
 
+STYLE = """
+:root {
+  --vanilla: #FFF8F0;
+  --card: #FFFFFF;
+  --ink: #1A2330;
+  --sky: #5EC8F2;
+  --sky-2: #7DD3FC;
+  --pink: #FF8FB8;
+  --pink-2: #F9A8D4;
+  --radius: 16px;
+  --pad: 32px;
+  --column: 840px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: var(--pad);
+  background: var(--vanilla);
+  color: var(--ink);
+  font: 16px/1.5 ui-sans-serif, system-ui, sans-serif;
+}
+.card {
+  max-width: var(--column);
+  margin: 0 auto;
+  padding: var(--pad);
+  background: var(--card);
+  border-radius: var(--radius);
+}
+h1 { margin: 0 0 1rem; font-size: 1.5rem; }
+a { color: var(--sky); }
+a:hover { color: var(--sky-2); }
+button {
+  font: inherit;
+  color: var(--ink);
+  background: var(--sky);
+  border: 0;
+  border-radius: 999px;
+  padding: 0.45rem 1rem;
+  cursor: pointer;
+}
+button:hover { background: var(--sky-2); }
+button[name="decision"][value="approve"] { background: var(--pink); }
+button[name="decision"][value="approve"]:hover { background: var(--pink-2); }
+button[name="decision"][value="reject"] {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--pink-2);
+}
+button[name="decision"][value="reject"]:hover { background: var(--pink-2); }
+table { width: 100%; border-collapse: collapse; margin-top: 1.25rem; }
+th, td { text-align: left; padding: 0.55rem 0.4rem; vertical-align: top; }
+th { font-weight: 600; }
+dl { margin: 1rem 0 0; }
+dt { font-weight: 600; margin-top: 0.85rem; }
+dd { margin: 0.2rem 0 0; }
+pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 0.75rem;
+  background: var(--vanilla);
+  border-radius: 12px;
+  font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+"""
+
+
+def chrome(body: str) -> str:
+    return (
+        "<!DOCTYPE html>\n<html>\n<head>\n"
+        '  <meta charset="utf-8">\n'
+        '  <meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        "  <title>agentforge</title>\n"
+        "  <style>" + STYLE + "</style>\n"
+        "</head>\n<body>\n"
+        '  <main class="card">\n'
+        "    <h1>agentforge</h1>\n"
+        + body
+        + "\n  </main>\n</body>\n</html>"
+    )
+
+
 def list_page(runs: list[dict[str, str]], error: str = "") -> str:
     shown = ""
     if error:
@@ -159,15 +241,8 @@ def list_page(runs: list[dict[str, str]], error: str = "") -> str:
             f'<tr class="run"><td><a href="/run/{thread_id}">{thread_id}</a></td>'
             f"<td>{task}</td><td>{status}</td></tr>"
         )
-    return f"""<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>agentforge</title>
-</head>
-<body>
-  <h1>agentforge</h1>
-  {shown}
+    return chrome(
+        f"""{shown}
   <form method="post" action="/start">
     <label>task <input name="task" value="add a hello function" size="60"></label>
     <label>TARGET_DIR <input name="TARGET_DIR" value="" size="60"></label>
@@ -177,9 +252,8 @@ def list_page(runs: list[dict[str, str]], error: str = "") -> str:
   <table>
     <thead><tr><th>thread</th><th>task</th><th>status</th></tr></thead>
     <tbody>{rows}</tbody>
-  </table>
-</body>
-</html>"""
+  </table>"""
+    )
 
 
 def page(thread_id: str, snapshot: dict, error: str = "") -> str:
@@ -203,20 +277,12 @@ def page(thread_id: str, snapshot: dict, error: str = "") -> str:
           <button name="decision" value="reject" type="submit">reject</button>
         </form>
         """
-    return f"""<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>agentforge</title>
-</head>
-<body>
-  <h1>agentforge</h1>
-  <p><a href="/">runs</a></p>
+    return chrome(
+        f"""<p><a href="/">runs</a></p>
   {shown_error}
   {decide}
-  <dl>{rows}</dl>
-</body>
-</html>"""
+  <dl>{rows}</dl>"""
+    )
 
 
 @app.get("/", response_class=HTMLResponse)
