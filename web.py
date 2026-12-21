@@ -210,6 +210,41 @@ pre {
   border-radius: 12px;
   font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+.start {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin: 0 0 1.75rem;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.field label { font-weight: 600; }
+.hint {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  opacity: 0.72;
+}
+.field input {
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  background: var(--vanilla);
+  border: 1px solid var(--sky-2);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+}
+.field input:focus {
+  outline: 2px solid var(--sky);
+  outline-offset: 1px;
+}
+.start button[type="submit"] {
+  align-self: flex-start;
+  padding: 0.65rem 1.35rem;
+}
 """
 
 
@@ -243,10 +278,21 @@ def list_page(runs: list[dict[str, str]], error: str = "") -> str:
         )
     return chrome(
         f"""{shown}
-  <form method="post" action="/start">
-    <label>task <input name="task" value="add a hello function" size="60"></label>
-    <label>TARGET_DIR <input name="TARGET_DIR" value="" size="60"></label>
-    <label>TEST_COMMAND <input name="TEST_COMMAND" value="" size="60"></label>
+  <form class="start" method="post" action="/start">
+    <div class="field">
+      <label for="task">task</label>
+      <input id="task" name="task" value="add a hello function">
+    </div>
+    <div class="field">
+      <label for="TARGET_DIR">TARGET_DIR</label>
+      <p class="hint">Overlay for this run. Consumer checkout path.</p>
+      <input id="TARGET_DIR" name="TARGET_DIR" value="">
+    </div>
+    <div class="field">
+      <label for="TEST_COMMAND">TEST_COMMAND</label>
+      <p class="hint">Overlay for this run. Command after the snippet.</p>
+      <input id="TEST_COMMAND" name="TEST_COMMAND" value="">
+    </div>
     <button type="submit">run</button>
   </form>
   <table>
