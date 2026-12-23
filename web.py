@@ -2,12 +2,23 @@ import html
 import os
 import threading
 import uuid
+from typing import TypedDict
 
 from fastapi import FastAPI, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 from langgraph.types import Command
 
 from agentforge import build_graph
+
+
+class Glance(TypedDict):
+    status: str
+    thread_id: str
+    waiting: bool
+    test_stderr: str
+    repair_stderr: str
+    pr_url: str
+    skip_publish: bool
 
 FIELDS = (
     "task",
@@ -245,6 +256,59 @@ pre {
   align-self: flex-start;
   padding: 0.65rem 1.35rem;
 }
+.glance { margin: 0.5rem 0 1.25rem; }
+.status {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.status.running { color: var(--sky); }
+.status.waiting,
+.status.failed { color: var(--pink); }
+.status.idle { opacity: 0.72; }
+.thread {
+  margin: 0.35rem 0 0;
+  font-size: 0.9rem;
+  opacity: 0.72;
+}
+.gate {
+  margin: 1.15rem 0 0;
+  padding: 1rem 1.1rem;
+  background: var(--vanilla);
+  border-radius: 12px;
+}
+.gate p { margin: 0 0 0.75rem; font-weight: 600; }
+.gate button { padding: 0.65rem 1.35rem; margin-right: 0.5rem; }
+.panel {
+  margin: 1.15rem 0 0;
+  padding: 1rem 1.1rem;
+  background: var(--vanilla);
+  border-radius: 12px;
+}
+.panel h2 { margin: 0 0 0.55rem; font-size: 1rem; }
+.skip {
+  margin: 1.15rem 0 0;
+  font-weight: 600;
+}
+a.pr {
+  display: inline-block;
+  margin-top: 1.15rem;
+  padding: 0.65rem 1.35rem;
+  color: var(--ink);
+  background: var(--sky);
+  border-radius: 999px;
+  text-decoration: none;
+}
+a.pr:hover { background: var(--sky-2); color: var(--ink); }
+details.dump {
+  margin-top: 1.75rem;
+  opacity: 0.78;
+}
+details.dump summary {
+  cursor: pointer;
+  font-weight: 600;
+}
 """
 
 
@@ -302,8 +366,46 @@ def list_page(runs: list[dict[str, str]], error: str = "") -> str:
     )
 
 
+def glance(thread_id: str, snapshot: dict) -> Glance:
+    waiting = "__interrupt__" in snapshot
+    stderr = str(snapshot.get("stderr") or "")
+    if waiting:
+        payload = snapshot["__interrupt__"][0].value
+        if isinstance(payload, dict):
+            stderr = str(payload.get("stderr") or stderr)
+    test_stderr = stderr if stderr.startswith("TEST_COMMAND exited") else ""
+    repair_stderr = ""
+    if waiting and stderr.strip() and not test_stderr:
+        repair_stderr = stderr
+    approval = str(snapshot.get("approval") or "")
+    pr_url = str(snapshot.get("pr_url") or "")
+    if waiting:
+        status = "waiting"
+    elif approval == "reject" or stderr.strip():
+        status = "failed"
+    elif approval == "approve":
+        status = "done"
+    elif any(
+        str(snapshot.get(name) or "").strip()
+        for name in ("plan", "code", "review", "stdout", "attempts", "branch", "pr_url")
+    ):
+        status = "running"
+    else:
+        status = "idle"
+    return {
+        "status": status,
+        "thread_id": thread_id,
+        "waiting": waiting,
+        "test_stderr": test_stderr,
+        "repair_stderr": repair_stderr,
+        "pr_url": pr_url,
+        "skip_publish": bool(test_stderr) and not waiting and not pr_url,
+    }
+
+
 def page(thread_id: str, snapshot: dict, error: str = "") -> str:
-    paused = "__interrupt__" in snapshot
+    view = glance(thread_id, snapshot)
+    paused = view["waiting"]
     rows = ""
     for field in FIELDS:
         value = html.escape(str(snapshot.get(field, "")))
@@ -314,20 +416,55 @@ def page(thread_id: str, snapshot: dict, error: str = "") -> str:
     shown_error = ""
     if error:
         shown_error = "<p>" + html.escape(error) + "</p>"
+    status = html.escape(view["status"])
+    thread = html.escape(view["thread_id"])
     decide = ""
     if paused:
         action = html.escape("/run/" + thread_id + "/decide")
         decide = f"""
-        <form method="post" action="{action}">
+        <form class="gate" method="post" action="{action}">
+          <p>Approve or reject this run.</p>
           <button name="decision" value="approve" type="submit">approve</button>
           <button name="decision" value="reject" type="submit">reject</button>
         </form>
         """
+    test_panel = ""
+    if view["test_stderr"]:
+        test_panel = (
+            '<section class="panel"><h2>TEST_COMMAND failed</h2><pre>'
+            + html.escape(view["test_stderr"])
+            + "</pre></section>"
+        )
+    repair_panel = ""
+    if view["repair_stderr"]:
+        repair_panel = (
+            '<section class="panel"><h2>stderr</h2><pre>'
+            + html.escape(view["repair_stderr"])
+            + "</pre></section>"
+        )
+    skip = ""
+    if view["skip_publish"]:
+        skip = '<p class="skip">Publish skipped.</p>'
+    pr = ""
+    if view["pr_url"]:
+        href = html.escape(view["pr_url"], quote=True)
+        pr = f'<a class="pr" href="{href}">{html.escape(view["pr_url"])}</a>'
     return chrome(
         f"""<p><a href="/">runs</a></p>
   {shown_error}
-  {decide}
-  <dl>{rows}</dl>"""
+  <section class="glance">
+    <p class="status {status}">{status}</p>
+    <p class="thread">{thread}</p>
+    {decide}
+    {test_panel}
+    {repair_panel}
+    {skip}
+    {pr}
+  </section>
+  <details class="dump">
+    <summary>fields</summary>
+    <dl>{rows}</dl>
+  </details>"""
     )
 
 
